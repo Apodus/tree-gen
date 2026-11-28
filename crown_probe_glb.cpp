@@ -1,7 +1,7 @@
 // The crown probe's one loader (K17 "Input"): GLB bytes -> CrownMesh, for both
 // the scenario path (the bytes generate_tree returns) and --glb (a file
-// treegen wrote). gltf_view.hpp is the engine's header copied byte for byte and
-// is not edited; the image lookup it lacks lives here.
+// treegen wrote). external/gltf_view.hpp is treegen's own GLB reader
+// (treegen::gltf_view); the image lookup it lacks lives here.
 #include "crown_probe.hpp"
 
 #include "external/gltf_view.hpp"
@@ -14,7 +14,7 @@
 
 namespace treegen::crown {
 
-namespace gv = rynx::graphics::gltf_view;
+namespace gv = treegen::gltf_view;
 
 namespace {
 

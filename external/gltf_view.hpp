@@ -1,3 +1,11 @@
+// treegen's own GLB reader, namespace treegen::gltf_view. It started as a copy of the
+// engine's rynx/src/rynx/graphics/mesh/gltf_view.hpp and has diverged; it is NOT kept
+// in sync. It must never share a namespace with the engine header: both are inline-only
+// and are linked into the same executables (TestGraphicsStability, TestRender), where
+// same-named inline functions with different bodies are an ODR violation and the linker
+// keeps whichever copy it meets first (2026-11-28: FASTBuild kept this copy's MAT4-less
+// component table and the engine failed to load skinned glTF inverseBindMatrices).
+//
 // Header-only GLB **inspection** utilities — JSON DOM, accessor walking,
 // extract_all_primitives (+ extract_first_primitive wrapper). Decoupled from
 // GPU upload so test code (and the rynx-treegen pipeline) can parse a .glb
@@ -38,7 +46,7 @@
 #include <utility>
 #include <vector>
 
-namespace rynx::graphics::gltf_view {
+namespace treegen::gltf_view {
 
 // ============================================================================
 // Minimal JSON parser — supports only what glTF 2.0 requires. Integers are
@@ -201,6 +209,9 @@ inline int gltf_type_components(const std::string& t) {
     if (t == "VEC2")   return 2;
     if (t == "VEC3")   return 3;
     if (t == "VEC4")   return 4;
+    if (t == "MAT2")   return 4;
+    if (t == "MAT3")   return 9;
+    if (t == "MAT4")   return 16;
     return 0;
 }
 
@@ -766,23 +777,6 @@ inline bool read_rynx_lod_extension(const jval& mesh_obj,
     return any;
 }
 
-// Read per-mesh `_RYNX_COLLISION` extension (capsule). Returns true if present.
-inline bool extract_collision_capsule(const jval& mesh_obj,
-                                      float& out_half_length,
-                                      float& out_radius) {
-    auto* exts = mesh_obj.find("extensions");
-    if (!exts) return false;
-    auto* col = exts->find("_RYNX_COLLISION");
-    if (!col) return false;
-    auto* hl = col->find("half_length");
-    auto* r  = col->find("radius");
-    if (!hl || hl->kind != jval::kind_t::num_t) return false;
-    if (!r  || r->kind  != jval::kind_t::num_t) return false;
-    out_half_length = float(hl->n);
-    out_radius      = float(r->n);
-    return true;
-}
-
 // Decimated wind rig: read the per-mesh `_RYNX_BONE` bone table. `mesh_obj`
 // is root.meshes[mesh_index]; the extension is `{"bones": <bufferViewId>,
 // "count": <N>, "floats_per_bone": 12}` and the bufferView is N*12 LE float32
@@ -911,4 +905,4 @@ inline bool extract_pbr_material(const jval& root, int mat_idx,
     return true;
 }
 
-} // namespace rynx::graphics::gltf_view
+} // namespace treegen::gltf_view

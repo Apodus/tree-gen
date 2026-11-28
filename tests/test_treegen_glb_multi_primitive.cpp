@@ -91,9 +91,9 @@ TEST_CASE("treegen: build_trivial_two_primitive_cylinder + write_glb + roundtrip
     std::vector<char> bytes = slurp_bytes(path);
     REQUIRE_FALSE(bytes.empty());
 
-    std::vector<rynx::graphics::gltf_view::cpu_mesh> out;
+    std::vector<treegen::gltf_view::cpu_mesh> out;
     std::string parse_err;
-    REQUIRE(rynx::graphics::gltf_view::extract_all_primitives(
+    REQUIRE(treegen::gltf_view::extract_all_primitives(
         std::span<const char>(bytes.data(), bytes.size()), out, &parse_err));
 
     REQUIRE(out.size() == 2);
@@ -135,9 +135,9 @@ TEST_CASE("treegen: extract_first_primitive still returns primitive 0 on multi-p
     REQUIRE(treegen::write_glb(std::span<const treegen::PrimitiveData>(pdata, 2), path, &err));
 
     std::vector<char> bytes = slurp_bytes(path);
-    rynx::graphics::gltf_view::cpu_mesh first;
+    treegen::gltf_view::cpu_mesh first;
     std::string parse_err;
-    REQUIRE(rynx::graphics::gltf_view::extract_first_primitive(
+    REQUIRE(treegen::gltf_view::extract_first_primitive(
         std::span<const char>(bytes.data(), bytes.size()), first, &parse_err));
 
     // First primitive is the trunk.

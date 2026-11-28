@@ -88,9 +88,9 @@ TEST_CASE("treegen: write_glb + roundtrip via gltf_view",
     std::vector<char> bytes = slurp_bytes(path);
     REQUIRE_FALSE(bytes.empty());
 
-    rynx::graphics::gltf_view::cpu_mesh out;
+    treegen::gltf_view::cpu_mesh out;
     std::string parse_err;
-    REQUIRE(rynx::graphics::gltf_view::extract_first_primitive(
+    REQUIRE(treegen::gltf_view::extract_first_primitive(
         std::span<const char>(bytes.data(), bytes.size()), out, &parse_err));
 
     REQUIRE(out.positions.size() / 3 == treegen::K_TRIVIAL_VERT_COUNT);

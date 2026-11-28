@@ -211,12 +211,12 @@ TEST_CASE("[treegen_lod_leaves] oak default-budget per-LOD invariants + multi-pr
     REQUIRE_FALSE(bytes.empty());
 
     std::span<const char> byte_span(bytes.data(), bytes.size());
-    REQUIRE(rynx::graphics::gltf_view::count_meshes(byte_span) == 3);  // C10: 3 LODs
+    REQUIRE(treegen::gltf_view::count_meshes(byte_span) == 3);  // C10: 3 LODs
 
     for (int mi = 0; mi < 3; ++mi) {
-        std::vector<rynx::graphics::gltf_view::cpu_mesh> prims;
+        std::vector<treegen::gltf_view::cpu_mesh> prims;
         std::string err;
-        REQUIRE(rynx::graphics::gltf_view::extract_all_primitives(
+        REQUIRE(treegen::gltf_view::extract_all_primitives(
             byte_span, prims, &err, mi));
         if (lods[mi].has_leaves) {
             REQUIRE(prims.size() == 2u);

@@ -983,7 +983,7 @@ std::string strip_input(const std::string& doc) {
 }  // namespace
 
 TEST_CASE("[crown_oracle] the vertex NORMAL never reaches the report (K16)", "[treegen][crown_oracle]") {
-    namespace gv = rynx::graphics::gltf_view;
+    namespace gv = treegen::gltf_view;
     const treegen::GeneratedTree& g = rynx::test_support::generated_tree("oak", 42);
     std::vector<uint8_t> bytes = g.glb;
 
@@ -1936,7 +1936,7 @@ TEST_CASE("[crown_volume_self_shadow] K4 receiver exclusion depth-binned sunlit 
 
 TEST_CASE("[crown_volume_invariants] trace conservation, PSD/NaN-free, K8 lowpass, K16 normals, L0-AABB/union-pad, 90deg dedup, GLB v2",
           "[treegen][crown_volume_invariants]") {
-    namespace gv = rynx::graphics::gltf_view;
+    namespace gv = treegen::gltf_view;
 
     SECTION("unclamped trace conservation (< 1e-4) on oak_42") {
         const treegen::GeneratedTree& g = rynx::test_support::generated_tree("oak", 42);

@@ -207,9 +207,9 @@ TEST_CASE("[treegen_wind_weights] GLB round-trip preserves _RYNX_WIND bytes",
     std::vector<char> bytes = slurp_bytes(path);
     REQUIRE_FALSE(bytes.empty());
 
-    std::vector<rynx::graphics::gltf_view::cpu_mesh> out;
+    std::vector<treegen::gltf_view::cpu_mesh> out;
     std::string parse_err;
-    REQUIRE(rynx::graphics::gltf_view::extract_all_primitives(
+    REQUIRE(treegen::gltf_view::extract_all_primitives(
         std::span<const char>(bytes.data(), bytes.size()), out, &parse_err));
 
     REQUIRE(out.size() == 1u);

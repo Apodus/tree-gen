@@ -166,14 +166,14 @@ TEST_CASE("[treegen_lod_emission] oak emits 3 LODs in one multi-mesh GLB",
     REQUIRE_FALSE(bytes.empty());
 
     std::span<const char> byte_span(bytes.data(), bytes.size());
-    REQUIRE(rynx::graphics::gltf_view::count_meshes(byte_span) == 3);
+    REQUIRE(treegen::gltf_view::count_meshes(byte_span) == 3);
 
     // For each LOD, extract its primitives + verify lod_index + tri count.
-    rynx::graphics::gltf_view::glb_view glb =
-        rynx::graphics::gltf_view::parse_glb_header(byte_span);
+    treegen::gltf_view::glb_view glb =
+        treegen::gltf_view::parse_glb_header(byte_span);
     REQUIRE(glb.valid);
-    rynx::graphics::gltf_view::jparser parser(glb.json_begin, glb.json_len);
-    rynx::graphics::gltf_view::jval root = parser.parse_value();
+    treegen::gltf_view::jparser parser(glb.json_begin, glb.json_len);
+    treegen::gltf_view::jval root = parser.parse_value();
     auto* meshes_node = root.find("meshes");
     REQUIRE(meshes_node != nullptr);
     REQUIRE(meshes_node->as_arr().size() == 3u);
@@ -182,15 +182,15 @@ TEST_CASE("[treegen_lod_emission] oak emits 3 LODs in one multi-mesh GLB",
         int   read_idx = -999;
         float read_max = -1.0f;
         float read_screen_px = -1.0f;
-        REQUIRE(rynx::graphics::gltf_view::read_rynx_lod_extension(
+        REQUIRE(treegen::gltf_view::read_rynx_lod_extension(
             meshes_node->as_arr()[mi], read_idx, read_max, read_screen_px));
         REQUIRE(read_idx == mi);
         REQUIRE(read_max == Approx(lods[mi].lod_max_distance_m));
         REQUIRE(read_screen_px == Approx(lods[mi].lod_screen_height_px));
 
-        std::vector<rynx::graphics::gltf_view::cpu_mesh> prims;
+        std::vector<treegen::gltf_view::cpu_mesh> prims;
         std::string err;
-        REQUIRE(rynx::graphics::gltf_view::extract_all_primitives(
+        REQUIRE(treegen::gltf_view::extract_all_primitives(
             byte_span, prims, &err, mi));
         REQUIRE(prims.size() == 1u);
         REQUIRE(prims[0].positions.size() == lods[mi].mesh.positions.size());

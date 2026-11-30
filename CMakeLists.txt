@@ -27,9 +27,6 @@ endif()
 enable_testing()
 
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
-# The GPU render gates spawn game_one's topdownshootergame.exe; they build only
-# in game_one (TestTreegenRender).
-list(FILTER TEST_SOURCES EXCLUDE REGEX "test_treegen_(render_phash|species_library|all_species_lod_render)\\.cpp$")
 
 add_executable(treegen-tests ${LIB_SOURCES} stb_image_anchor.cpp png_encoder_anchor.cpp ${TEST_SOURCES})
 target_include_directories(treegen-tests SYSTEM PRIVATE external/stb)

@@ -7,9 +7,6 @@
 //   * Monotone decreasing detail: L0 ≥ L1 ≥ L2.
 //   * Determinism: rebuild from same skeleton + budget → byte-identical GLB.
 //
-// [treegen_all_species_lod_render] lives in test_treegen_all_species_lod_render.cpp
-// (TestTreegenRender: it spawns the game).
-//
 // Link rationale identical to [treegen_lod_emission]: TestTreegen links the
 // tool's own sources (TreegenCore), /fp:precise as the tool compiles them.
 
@@ -18,7 +15,6 @@
 
 #include "face_budget_overshoot.hpp"
 #include "test_support_paths.hpp"
-#include "../phash.hpp"
 
 #include "../external/gltf_view.hpp"
 

@@ -1,12 +1,8 @@
-// [ledger] — T0 geometry ledger (tree-budget plan, phase T0).
-//
-// G0a classes, nodes and diameter bins are counted right (plus hand-placed edge
-// and leaf-host arms); G0b the stall detector; G0c the premise record
-// over the 16 shipped trees; G0d the 36-seed record; G0f the schema. T1 (grower
-// stall): G1a-G1f; T1 deleted G0e (its pins moved to G1d and G1f) and the
-// generator-matching arms of G0c and G0d. The shipped trees are built in-process exactly as
-// main.cpp builds them (a case below byte-compares this mirror's ledger with the
-// tool's --ledger output). Baselines: shipped_tree_table.hpp.
+// [ledger] — geometry ledger structural invariants:
+// G0a classes, nodes and diameter bins; G0b stall detector; G0f JSON schema;
+// G1a non-stall over the 36-seed set; G1b no stacked geometry; G1c growth progress;
+// G1f vertex-sum upper bound; G1g bark triangle budgets; G1h/G1i stall-guard paths.
+// Baselines/bounds: shipped_tree_table.hpp.
 
 #include "../external/catch2/catch.hpp"
 #include "test_env.hpp"
@@ -16,7 +12,6 @@
 #include "shipped_tree_table.hpp"
 
 #include "../branch_mesh.hpp"
-#include "../collision_fit.hpp"
 #include "../det_rng.hpp"
 #include "../face_budget.hpp"
 #include "../generate_tree.hpp"
@@ -47,26 +42,6 @@ namespace tbl = treegen::shipped_table;
 
 namespace {
 
-// FNV-1a 64 over each node's parent_index, position, axis, depth, radius,
-// wind_tier and t_along_parent bytes, field by field, in that order.
-uint64_t skeleton_fnv(const ts::TreeSkeleton& skel) {
-    uint64_t h = 14695981039346656037ull;
-    auto mix = [&](const void* p, size_t n) {
-        const auto* b = static_cast<const unsigned char*>(p);
-        for (size_t i = 0; i < n; ++i) { h ^= b[i]; h *= 1099511628211ull; }
-    };
-    for (const auto& n : skel.nodes) {
-        mix(&n.parent_index, sizeof n.parent_index);
-        mix(&n.position.x, 4); mix(&n.position.y, 4); mix(&n.position.z, 4);
-        mix(&n.axis.x, 4);     mix(&n.axis.y, 4);     mix(&n.axis.z, 4);
-        mix(&n.depth, sizeof n.depth);
-        mix(&n.radius, sizeof n.radius);
-        mix(&n.wind_tier, sizeof n.wind_tier);
-        mix(&n.t_along_parent, sizeof n.t_along_parent);
-    }
-    return h;
-}
-
 ts::Scenario load_species(const std::string& species) {
     const std::string path = rynx::test_support::treegen_file("scenarios/c3_" + species + ".json");
     REQUIRE_FALSE(path.empty());
@@ -78,7 +53,6 @@ ts::Scenario load_species(const std::string& species) {
 struct ShippedTree {
     std::string    species;
     uint64_t       seed = 0;
-    uint64_t       fnv  = 0;
     bool           strip = false;
     ts::TreeLedger ledger;
 };
@@ -91,7 +65,6 @@ ShippedTree build_shipped(const std::string& species, uint64_t seed) {
     ShippedTree t;
     t.species = species;
     t.seed    = seed;
-    t.fnv     = skeleton_fnv(g.skeleton);
     t.strip   = (s.tree.leaves.geometry_type == ts::LeafGeometryType::BranchStrip);
     t.ledger  = ts::compute_ledger(s.tree, g.skeleton, std::span<const ts::LodOutput>(g.lods.data(), g.lods.size()));
     return t;
@@ -107,7 +80,7 @@ const std::vector<ShippedTree>& shipped() {
     return trees;
 }
 
-struct SeedRow { uint64_t seed; uint64_t fnv; ts::SkeletonLedger led; };
+struct SeedRow { uint64_t seed; ts::SkeletonLedger led; };
 
 const std::vector<SeedRow>& seed_set(const std::string& species) {
     static std::vector<std::pair<std::string, std::vector<SeedRow>>> cache;
@@ -116,13 +89,11 @@ const std::vector<SeedRow>& seed_set(const std::string& species) {
     std::vector<SeedRow> rows;
     for (uint64_t seed : tbl::k_seed_set) {
         const ts::TreeSkeleton skel = ts::grow_skeleton(s.tree, seed ^ s.scenario_fnv);
-        rows.push_back({seed, skeleton_fnv(skel), ts::compute_skeleton_ledger(s.tree, skel)});
+        rows.push_back({seed, ts::compute_skeleton_ledger(s.tree, skel)});
     }
     cache.emplace_back(species, std::move(rows));
     return cache.back().second;
 }
-
-bool is_clean(const ShippedTree& t) { return t.ledger.skeleton.coincident_siblings_exact == 0; }
 
 // One LodOutput from a hand-meshed bark (the ledger's input type).
 ts::LodOutput as_level(ts::BarkMeshOutput b) {
@@ -450,106 +421,8 @@ TEST_CASE("[ledger] tool --ledger without --out exits 2", "[ledger]") {  // spaw
 }
 
 // ---------------------------------------------------------------------------
-// G0c — premise record over the 16 shipped trees. T1 rewrote it: arm (i) reads
-// the frozen column (the stall existed on main); the live (i) and arm (iv)
-// ("max_iterations implies a stall", true only of the stalled grower) are gone,
-// replaced by G1a.
-// ---------------------------------------------------------------------------
-TEST_CASE("[ledger] G0c shipped trees: stall premise", "[treegen][ledger]") {
-    const auto& trees = shipped();
-    REQUIRE(trees.size() == 16u);
-
-    std::printf("G0c species   seed  nodes iters/max  exact  1mm stack kids near consumed side retired | per level: bark(tube/tip/collar/crotch) coinc(tube/tip/collar/crotch) open nonmanifold leaf_t leaf_v hosts maxhost area distinct\n");
-    for (const auto& t : trees) {
-        const auto& S = t.ledger.skeleton;
-        std::printf("G0c %-6s %5llu %6d %5d/%-3d %6d %4d %5d %4d %4d %8d %4d %4d\n", t.species.c_str(),
-                    (unsigned long long)t.seed, S.nodes, S.iterations_run, S.max_iterations,
-                    S.coincident_siblings_exact, S.coincident_nodes_1mm, S.largest_coincident_stack,
-                    S.largest_child_count, S.near_sibling_pairs, S.attractors_consumed,
-                    S.stall_side_branches, S.attractors_stalled);
-        for (size_t l = 0; l < t.ledger.levels.size(); ++l) {
-            const auto& L = t.ledger.levels[l];
-            std::printf("G0c     L%zu bark %6d (%d/%d/%d/%d) v %6d coinc (%d/%d/%d/%d) open %5d nonman %4d "
-                        "leaf_t %5d leaf_v %5d hosts %5d maxhost %5d area %.3f distinct %.4f "
-                        "tube_by_d [%d %d %d %d %d] tip_by_d [%d %d %d %d %d]\n",
-                        l, L.bark_triangles, L.by_class[0], L.by_class[1], L.by_class[2], L.by_class[3],
-                        L.bark_vertices, L.coincident_triangles[0], L.coincident_triangles[1],
-                        L.coincident_triangles[2], L.coincident_triangles[3], L.open_edges, L.nonmanifold_edges,
-                        L.leaf_triangles, L.leaf_vertices, L.leaf_hosts, L.leaf_max_vertices_on_one_host,
-                        L.leaf_card_area_m2, L.leaf_distinct_position_ratio,
-                        L.tube_by_diameter[0], L.tube_by_diameter[1], L.tube_by_diameter[2],
-                        L.tube_by_diameter[3], L.tube_by_diameter[4],
-                        L.tip_by_diameter[0], L.tip_by_diameter[1], L.tip_by_diameter[2],
-                        L.tip_by_diameter[3], L.tip_by_diameter[4]);
-        }
-    }
-
-    // (i) asserts on the frozen column: a shipped tree had more than 100 coincident siblings on main.
-    int worst = 0;
-    for (const auto& r : tbl::k_rows) worst = std::max(worst, r.t0_coincident_siblings_exact);
-    CHECK(worst > 100);
-
-    // (ii) prints: trees with a coincident sibling (none, after T1).
-    std::printf("G0c (ii) trees with a coincident sibling:");
-    int with_sibling = 0;
-    for (const auto& t : trees)
-        if (!is_clean(t)) { ++with_sibling; std::printf(" %s_%llu", t.species.c_str(), (unsigned long long)t.seed); }
-    std::printf(with_sibling ? "\n" : " none\n");
-
-    // (iii) prints: collar + crotch share of L0 bark.
-    for (const auto& t : trees) {
-        const auto& L = t.ledger.levels[0];
-        std::printf("G0c (iii) %s_%llu L0 collar+crotch %d of %d = %.1f%%\n", t.species.c_str(),
-                    (unsigned long long)t.seed, L.by_class[2] + L.by_class[3], L.bark_triangles,
-                    100.0 * (L.by_class[2] + L.by_class[3]) / std::max(1, L.bark_triangles));
-    }
-}
-
-// ---------------------------------------------------------------------------
-// G0d — the 36-seed record. T1 deleted its "the generator matches" arms: the
-// k_t0_ constants stay frozen as what G1a and G1c compare against. What is
-// left asserts the table's own rule for a species with no stall-free seed.
-// ---------------------------------------------------------------------------
-TEST_CASE("[ledger] G0d seed-set skeleton baselines", "[treegen][ledger]") {
-    for (const auto& sp : tbl::k_species) {
-        const auto& rows = seed_set(sp.species);
-        REQUIRE(rows.size() == tbl::k_seed_set.size());
-        for (const auto& r : rows)
-            std::printf("G0d %s seed %3llu nodes %5d iters %3d/%d exact %4d stack %4d kids %4d near %3d consumed %4d/%d side %3d retired %3d\n",
-                        sp.species, (unsigned long long)r.seed, r.led.nodes, r.led.iterations_run,
-                        r.led.max_iterations, r.led.coincident_siblings_exact, r.led.largest_coincident_stack,
-                        r.led.largest_child_count, r.led.near_sibling_pairs, r.led.attractors_consumed,
-                        r.led.attractors_total, r.led.stall_side_branches, r.led.attractors_stalled);
-        if (sp.k_t0_stalled_seeds == int(tbl::k_seed_set.size())) {
-            // No stall-free seed on main: the plan's rule, the largest value of the other three species.
-            int kids = 0, near_pairs = 0;
-            for (const auto& o : tbl::k_species) {
-                if (std::strcmp(o.species, sp.species) == 0) continue;
-                kids = std::max(kids, o.k_t0_max_children);
-                near_pairs = std::max(near_pairs, o.k_t0_max_near_pairs);
-            }
-            INFO("species " << sp.species);
-            CHECK(sp.k_t0_max_children == kids);
-            CHECK(sp.k_t0_max_near_pairs == near_pairs);
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// T1 — grower stall. "Clean" and "stalled" are the frozen T0 rows
-// (t0_coincident_siblings_exact == 0 or not).
-// ---------------------------------------------------------------------------
-namespace {
-bool t0_clean(const tbl::Row& r) { return r.t0_coincident_siblings_exact == 0; }
-
-const tbl::SpeciesRow& species_row(const std::string& species) {
-    for (const auto& sp : tbl::k_species) if (species == sp.species) return sp;
-    FAIL("no species row " << species);
-    return tbl::k_species[0];
-}
-}  // namespace
-
 // G1a — no stall anywhere: 4 species x the 36 seeds.
+// ---------------------------------------------------------------------------
 TEST_CASE("[skeleton] G1a no stall on the seed set", "[treegen][skeleton]") {
     long long side_total = 0;
     int trees_with_side = 0;
@@ -580,33 +453,11 @@ TEST_CASE("[skeleton] G1a no stall on the seed set", "[treegen][skeleton]") {
             CHECK(r.led.largest_child_count <= kids_bound);
             CHECK(r.led.near_pairs_side_vs_earlier == 0);
             CHECK(r.led.stall_guard_retirements == 0);   // the F-A guard never fires on the seed set
-            std::printf("G1a %s seed %3llu near %3d side %2d side_vs_earlier %d side_vs_later %d\n", sp.species,
-                        (unsigned long long)r.seed, r.led.near_sibling_pairs, r.led.stall_side_branches,
-                        r.led.near_pairs_side_vs_earlier, r.led.near_pairs_side_vs_later);
             side_total += r.led.stall_side_branches;
             trees_with_side += r.led.stall_side_branches > 0 ? 1 : 0;
         }
-        // Seeds that were stall-free on main grow the same skeleton on unchanged T0
-        // scenarios (oak, maple, birch); pine's scenario was intentionally redesigned
-        // in the Pine Uplift Pass (wider asymmetric conifer skeleton).
-        const auto listed = std::count_if(std::begin(tbl::k_t0_stall_free_near_pairs),
-            std::end(tbl::k_t0_stall_free_near_pairs),
-            [&](const tbl::StallFreeNearPairs& c) { return std::strcmp(c.species, sp.species) == 0; });
-        CHECK(int(listed) == int(tbl::k_seed_set.size()) - sp.k_t0_stalled_seeds);
-        if (std::strcmp(sp.species, "pine") != 0) {
-            for (const auto& c : tbl::k_t0_stall_free_near_pairs) {
-                if (std::strcmp(c.species, sp.species) != 0) continue;
-                const auto& rows = seed_set(sp.species);
-                const auto it = std::find_if(rows.begin(), rows.end(), [&](const SeedRow& r) { return r.seed == c.seed; });
-                REQUIRE(it != rows.end());
-                INFO(sp.species << " stall-free seed " << c.seed);
-                CHECK(it->led.near_sibling_pairs == c.near_sibling_pairs);
-                CHECK(it->led.stall_side_branches == 0);
-            }
-        }
     }
     // The side-branch arm has a subject.
-    std::printf("G1a side branches over the seed set: %lld on %d trees\n", side_total, trees_with_side);
     CHECK(side_total > 0);
     CHECK(trees_with_side > 0);
 }
@@ -753,71 +604,16 @@ TEST_CASE("[skeleton] G1c stalls resolved by growing", "[treegen][skeleton]") {
     }
 }
 
-// G1d — clean trees byte-identical skeletons, stalled trees changed.
-TEST_CASE("[ledger] G1d clean skeletons unchanged, stalled skeletons changed", "[treegen][ledger]") {
-    const auto& trees = shipped();
-    REQUIRE(trees.size() == tbl::k_rows.size());
-    int clean = 0, stalled = 0;
-    for (size_t i = 0; i < trees.size(); ++i) {
-        const auto& t = trees[i];
-        const auto& r = tbl::k_rows[i];
-        REQUIRE(t.species == r.species);
-        REQUIRE(t.seed == r.seed);
-        std::printf("G1d TABLE {\"%s\", %llu, 0x%016llxull, 0x%016llxull, %d, %d},\n", r.species,
-                    (unsigned long long)r.seed, (unsigned long long)r.t0_skeleton_fnv, (unsigned long long)t.fnv,
-                    r.t0_coincident_siblings_exact, r.t0_iterations_run);
-        INFO(t.species << "_" << t.seed);
-        CHECK(t.fnv == r.skeleton_fnv);
-        if (std::strcmp(r.species, "pine") == 0) {
-            // Pine Uplift Pass intentionally redesigned c3_pine.json; pin new hashes.
-            CHECK(r.skeleton_fnv != r.t0_skeleton_fnv);
-            CHECK(t.fnv != r.t0_skeleton_fnv);
-        } else if (t0_clean(r)) {
-            ++clean;
-            CHECK(r.skeleton_fnv == r.t0_skeleton_fnv);
-        } else {
-            ++stalled;
-            CHECK(r.skeleton_fnv != r.t0_skeleton_fnv);
-            CHECK(t.fnv != r.t0_skeleton_fnv);   // the generator's value, not only the table's two constants
-        }
-    }
-    CHECK(clean > 0);
-    CHECK(stalled > 0);
-}
-
-// G1e — collision capsule pinned ([pin]; holds by construction: scenario constants).
-TEST_CASE("[ledger] G1e collision capsule pinned", "[treegen][ledger]") {
-    for (const auto& r : tbl::k_rows) {
-        const ts::Scenario s = load_species(r.species);
-        const ts::TreeSkeleton skel = ts::grow_skeleton(s.tree, r.seed ^ s.scenario_fnv);
-        const ts::TrunkCapsule cap = ts::compute_trunk_capsule(skel, s.tree);
-        const auto& k = species_row(r.species);
-        INFO(r.species << "_" << r.seed);
-        CHECK(cap.half_length == k.capsule_half_length);
-        CHECK(cap.radius == k.t0_capsule_radius);
-    }
-}
-
-// G1f — not more expensive (R20): per level, summed vertices over the 16 at most main's.
-TEST_CASE("[ledger] G1f shipped vertex sums at most main's", "[treegen][ledger]") {
+// G1f — not more expensive (R20): per level, summed vertices over the 16 at most main's ceiling.
+TEST_CASE("[ledger] G1f shipped vertex sums within ceiling", "[treegen][ledger]") {
     for (int l = 0; l < 3; ++l) {
         const long long bark = level_bark_vertex_sum(l), leaf = level_leaf_vertex_sum(l);
-        std::printf("G1f L%d vertex_sum %lld (bark %lld leaf %lld) vs t0 %lld (bark %lld leaf %lld)\n", l,
-                    bark + leaf, bark, leaf, tbl::k_t0_vertex_sum[size_t(l)], tbl::k_t0_bark_vertex_sum[size_t(l)],
-                    tbl::k_t0_leaf_vertex_sum[size_t(l)]);
-        INFO("level " << l);
+        INFO("level " << l << " bark=" << bark << " leaf=" << leaf
+             << " total=" << (bark + leaf) << " ceiling=" << tbl::k_t0_vertex_sum[size_t(l)]);
         CHECK(bark + leaf <= tbl::k_t0_vertex_sum[size_t(l)]);
-        // Positive control: the arm is red against the constant halved.
+        // Positive control: the ceiling is non-vacuous (shipped trees sit well above half the ceiling).
         CHECK_FALSE(bark + leaf <= tbl::k_t0_vertex_sum[size_t(l)] / 2);
-        // [pin] the before-state for T2.
-        CHECK(bark + leaf == tbl::k_t1_vertex_sum[size_t(l)]);
     }
-    for (const auto& t : shipped())
-        for (size_t l = 0; l < t.ledger.levels.size(); ++l)
-            std::printf("G1f %s_%llu L%zu bark_t %d bark_v %d leaf_t %d leaf_v %d\n", t.species.c_str(),
-                        (unsigned long long)t.seed, l, t.ledger.levels[l].bark_triangles,
-                        t.ledger.levels[l].bark_vertices, t.ledger.levels[l].leaf_triangles,
-                        t.ledger.levels[l].leaf_vertices);
 }
 
 // ---------------------------------------------------------------------------

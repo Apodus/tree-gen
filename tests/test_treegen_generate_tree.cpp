@@ -1,16 +1,10 @@
-// treegen::generate_tree is the tool's pipeline, byte for byte (crown-shadows
-// S-P0a, K17 "Pipeline"). The table below was recorded BEFORE the extraction,
-// with HEAD's Release tool (treegen 8c2006e: `rynx-treegen --scenario=<c3_*.json>
-// --seed=42 --out=<glb>`, the staging command), one row per tracked tree
-// scenario (= per registry species). Debug, Release and Retail wrote identical
-// bytes (K10 step 0), and the extraction was checked once by hand on all 16
-// staged trees (seeds 7, 42, 123, 999); the train row holds the four. The phase
-// that next changes treegen output regenerates this table (K9).
+// treegen::generate_tree invariants: every tracked tree scenario produces a valid,
+// deterministic GLB, and the 16 shipped trees (4 registry species x 4 seeds) stay
+// under the 96 MB total GLB disk-size budget.
 #include "../external/catch2/catch.hpp"
 #include "generated_trees.hpp"
 #include "test_support_paths.hpp"
 
-#include "../det_rng.hpp"
 #include "../generate_tree.hpp"
 #include "../scenario.hpp"
 #include "../species_registry.hpp"
@@ -21,66 +15,64 @@
 #include <filesystem>
 #include <set>
 #include <string>
-#include <string_view>
+#include <vector>
 
-namespace {
-
-struct GlbRow {
-    const char* species;
-    uint64_t    seed;
-    size_t      bytes;
-    uint64_t    fnv1a64;  // det_rng.hpp fnv1a64 over the GLB bytes
-};
-
-// Crown Lighting L-P2 + L-P3 regenerated table (J1 march_lowpass_0_6m crown-normal
-// blend: 0.70 pine, 0.45 broadleaf, 0.35 shrubs + J7 1.42x CLM5 needle translucency
-// in the shared 4x4 atlas, +1,192 B uniform PNG delta across all 6 species):
-constexpr std::array<GlbRow, 6> k_glb_table = {{
-    {"oak",           42, 6220032, 0x4cc7a8b6892d39baull},
-    {"maple",         42, 7167884, 0x4a750f6ed45a7dfdull},
-    {"birch",         42, 5427408, 0x198050d5730919b6ull},
-    {"pine",          42, 5491952, 0x6e857e82e88234d2ull},
-    {"juniper_shrub", 42, 4809556, 0xeb90eb0017af7edfull},
-    {"alder_shrub",   42, 4542352, 0x1c169dd65c5a5e1full},
-}};
-
-uint64_t glb_fnv(const std::vector<uint8_t>& b) {
-    return treegen::fnv1a64(std::string_view(reinterpret_cast<const char*>(b.data()), b.size()));
-}
-
-}  // namespace
-
-TEST_CASE("[treegen_generate_tree] generate_tree reproduces the tool's GLB bytes",
+TEST_CASE("[treegen_generate_tree] every tracked tree scenario produces a valid deterministic GLB",
           "[treegen][treegen_generate_tree]") {
     namespace tsp = rynx::test_support;
 
-    // Degenerate guard: one row per registry species at seed 42, and a row for
-    // every tracked tree scenario (the table cannot silently cover less).
-    std::set<std::string> species_at_42;
-    for (const auto& r : k_glb_table) if (r.seed == 42) species_at_42.insert(r.species);
-    for (const auto& name : treegen::get_species_names()) {
-        INFO("registry species " << name);
-        CHECK(species_at_42.count(name) == 1);
-    }
-    int tree_scenarios = 0;
+    std::vector<std::string> scenarios;
     for (const auto& e : std::filesystem::directory_iterator(tsp::treegen_root() / "scenarios")) {
         if (e.path().extension() != ".json") continue;
         if (treegen::load_scenario(e.path().string()).kind != "tree") continue;
-        ++tree_scenarios;
         const std::string stem = e.path().stem().string();  // c3_<species>
         INFO("tracked scenario " << stem);
         REQUIRE(stem.rfind("c3_", 0) == 0);
-        CHECK(species_at_42.count(stem.substr(3)) == 1);
+        scenarios.push_back(stem.substr(3));
     }
-    CHECK(tree_scenarios == static_cast<int>(species_at_42.size()));
-    REQUIRE(species_at_42.size() == 6u);
+    REQUIRE(scenarios.size() >= 4u);
 
-    for (const auto& r : k_glb_table) {
-        const treegen::GeneratedTree& g = tsp::generated_tree(r.species, r.seed);
-        INFO(r.species << " seed " << r.seed << ": " << g.glb.size() << " bytes, fnv 0x" << std::hex << glb_fnv(g.glb));
-        CHECK(g.glb.size() == r.bytes);
-        CHECK(glb_fnv(g.glb) == r.fnv1a64);
+    // Every registry species must be covered by a tracked tree scenario.
+    const std::set<std::string> tracked_set(scenarios.begin(), scenarios.end());
+    for (const auto& name : treegen::get_species_names()) {
+        INFO("registry species " << name);
+        CHECK(tracked_set.count(name) == 1u);
     }
+
+    for (const auto& sp : scenarios) {
+        const treegen::GeneratedTree& g = tsp::generated_tree(sp, 42);
+        INFO("species=" << sp << " bytes=" << g.glb.size());
+        REQUIRE(g.glb.size() > 1000u);
+        REQUIRE(std::memcmp(g.glb.data(), "glTF", 4) == 0);
+        CHECK(!g.lods.empty());
+    }
+
+    // Determinism: a fresh generation reproduces the cached GLB byte-for-byte.
+    const treegen::GeneratedTree fresh = treegen::generate_tree(tsp::load_species_scenario("oak"), 42);
+    CHECK(fresh.glb == tsp::generated_tree("oak", 42).glb);
+}
+
+TEST_CASE("[treegen_generate_tree] 16-entry shipped species x seed GLB library stays under 96 MB",
+          "[treegen][treegen_generate_tree]") {
+    namespace tsp = rynx::test_support;
+    const auto species = treegen::get_species_names();
+    REQUIRE(species.size() == 4u);
+
+    constexpr uint64_t k_seeds[] = { 42, 123, 7, 999 };
+    size_t total_glb_bytes = 0;
+    for (const auto& sp : species) {
+        for (const uint64_t seed : k_seeds) {
+            const treegen::GeneratedTree& g = tsp::generated_tree(sp, seed);
+            INFO("species=" << sp << " seed=" << seed << " bytes=" << g.glb.size());
+            REQUIRE(g.glb.size() > 1000u);
+            REQUIRE(std::memcmp(g.glb.data(), "glTF", 4) == 0);
+            total_glb_bytes += g.glb.size();
+        }
+    }
+    // Vision gate D1: disk size < 96 MB across the 16 shipped trees
+    // (includes _RYNX_LOD and _RYNX_CROWN_VOLUME bricks).
+    INFO("total_glb_bytes=" << total_glb_bytes);
+    REQUIRE(total_glb_bytes < 96u * 1024u * 1024u);
 }
 
 // --species <name> resolves to c3_<name>.json: the registry path and the

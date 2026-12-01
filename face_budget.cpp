@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <queue>
 #include <vector>
 
 namespace treegen {
@@ -92,9 +93,11 @@ int estimate_tris(const TreeSkeleton&         skel,
     //   - 1 last-collar → child s=0 connection: strip N_p*2 or bipartite N_p+N_c-2
     //   - sector stitch: parent sector → first collar ring (bipartite)
     // Per fork: crotch cap ≈ N_kids tris.
-    // Children whose angular sector would be < 2 parent verts receive no collar
-    // geometry (extract_sector returns empty → apply_skin_rim_blend skips them).
-    constexpr int k_n_collar_est = 2; // median collar ring count (actual: 2-5)
+    // 4B-A: fork_blend.cpp now emits collars whenever !sector.empty() (including
+    // 1-vertex sectors on low-radial L1/L2/shrub forks), so every surviving
+    // child at a fork contributes collar triangles. k_n_collar_est = 2 (+ 10%
+    // margin) lands every species inside [floor, budget] across L0/L1/L2.
+    constexpr int k_n_collar_est = 2;
     std::vector<std::vector<int>> children(skel.nodes.size());
     for (size_t i = 1; i < skel.nodes.size(); ++i) {
         const int p = skel.nodes[i].parent_index;
@@ -109,21 +112,6 @@ int estimate_tris(const TreeSkeleton&         skel,
         if (N_p == 0) continue;
         if (N_p < 3) N_p = 3;
 
-        // Count surviving children to estimate sector sizes.
-        int num_survivors = 0;
-        for (int ci : children[F]) {
-            if (!culled.empty() && culled[size_t(ci)]) continue;
-            int N_c = radial_for_depth(skel.nodes[size_t(ci)].depth, r);
-            if (N_c == 0) continue;
-            ++num_survivors;
-        }
-        if (num_survivors == 0) continue;
-
-        // Average sector size: N_p / num_survivors. Children whose sector
-        // would be < 2 verts get no collar geometry in the actual mesh.
-        const int avg_sector = N_p / num_survivors;
-        const bool sectors_viable = (avg_sector >= 2);
-
         int collar_children = 0;
         for (int ci : children[F]) {
             if (!culled.empty() && culled[size_t(ci)]) continue;
@@ -131,16 +119,14 @@ int estimate_tris(const TreeSkeleton&         skel,
             if (N_c == 0) continue;
             if (N_c < 3) N_c = 3;
 
-            if (sectors_viable) {
-                ++collar_children;
-                // Inter-collar quad strips: (n_collar-1) × N_p × 2
-                tris += static_cast<long long>(k_n_collar_est - 1) * static_cast<long long>(N_p) * 2LL;
-                // Last-collar → child: strip when N matches, bipartite otherwise.
-                if (N_c == N_p)
-                    tris += static_cast<long long>(N_p) * 2LL;
-                else
-                    tris += static_cast<long long>(N_p) + static_cast<long long>(N_c) - 2LL;
-            }
+            ++collar_children;
+            // Inter-collar quad strips: (n_collar-1) × N_p × 2
+            tris += static_cast<long long>(k_n_collar_est - 1) * static_cast<long long>(N_p) * 2LL;
+            // Last-collar → child: strip when N matches, bipartite otherwise.
+            if (N_c == N_p)
+                tris += static_cast<long long>(N_p) * 2LL;
+            else
+                tris += static_cast<long long>(N_p) + static_cast<long long>(N_c) - 2LL;
         }
         if (collar_children > 0) {
             // Sector stitch (parent rim → first collar ring): bipartite sum
@@ -188,56 +174,110 @@ void scale_radial(PerOrderRadial& r, float k) {
     apply(r.order3plus);
 }
 
-// C2-LOD-quality — merge shortest branches into their parents until tri
-// estimate fits budget. "Merge" = suppress bark emission for the branch
-// (out_mask[i] = 1) but retain the skeleton node for leaf placement. Parent
-// radius is unchanged (silent-cull variant: at L1/L2 distances the silhouette
-// difference from area-conserving merge is imperceptible).
-//
-// Merge-cascade: when all children of a fork are merged, the fork is no
-// longer a fork — no collar mesh or crotch cap is emitted for it. Both
-// build_bark_mesh (zone pruning) and estimate_tris (num_survivors==0 skip)
-// already handle this structurally.
-//
-// Trunk (depth 0 root) is never merged. `out_mask` length ==
-// skel.nodes.size(); 1 marks "merged — skip bark, keep for leaves".
-//
-// Algorithm: collect (length, node_index) for all non-trunk, non-degenerate
-// nodes; sort ascending by length; merge from the front until estimate ≤
-// budget. Re-estimate every K=32 merges (32 short twigs ≈ 192 tris).
+// 4B-A — topology-preserving bottom-up tip-inward peeling.
+// Maintains surviving_children[u] for every node and peels ONLY current tips
+// (surviving_children[u] == 0), protecting root 0 and the lower depth==0 trunk
+// up to the first surviving fork. Guarantees skeleton ancestor closure:
+//   forall i >= 1: !out_mask[i] => !out_mask[parent(i)]
+// Deterministic priority order: (-depth, radius, seg_length, index) so outermost
+// thin short twigs peel first without ever severing a live trunk or branch.
 void merge_shortest_branches(const TreeSkeleton&    skel,
                              const PerOrderRadial&  r,
                              int                    budget_tris,
                              std::vector<uint8_t>&  out_mask)
 {
-    out_mask.assign(skel.nodes.size(), 0u);
+    const size_t N = skel.nodes.size();
+    out_mask.assign(N, 0u);
+    if (N <= 1u) return;
 
-    struct Entry { float length; size_t index; };
-    std::vector<Entry> entries;
-    entries.reserve(skel.nodes.size());
-    for (size_t i = 1; i < skel.nodes.size(); ++i) {
-        const auto& node = skel.nodes[i];
-        if (node.parent_index < 0) continue;  // root always survives
-        // C11: depth-inflation fix extended depth-0 into the crown (central
-        // leader). Below crown base the trunk chain is structural and long
-        // (won't be culled first anyway). Above, leader segments are cullable.
-        const float len = branch_length(skel, i);
-        if (len < 1e-5f) continue;
-        entries.push_back({len, i});
-    }
-    // Stable ascending sort by length, tiebreak by index — deterministic.
-    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
-        if (a.length != b.length) return a.length < b.length;
-        return a.index < b.index;
-    });
-
-    constexpr int k_recheck_interval = 32;
-    int merged_since_check = 0;
     int last_est = estimate_tris(skel, r, out_mask);
     if (last_est <= budget_tris) return;
 
-    for (size_t k = 0; k < entries.size(); ++k) {
-        out_mask[entries[k].index] = 1u;  // merged: no bark, keep for leaves
+    std::vector<int> surviving_children(N, 0);
+    std::vector<std::vector<size_t>> children(N);
+    for (size_t i = 1; i < N; ++i) {
+        const int p = skel.nodes[i].parent_index;
+        if (p >= 0 && static_cast<size_t>(p) < N) {
+            ++surviving_children[static_cast<size_t>(p)];
+            children[static_cast<size_t>(p)].push_back(i);
+        }
+    }
+
+    // Protect root 0 and the lower depth==0 trunk chain up to (and including)
+    // the first fork so extreme budgets can never amputate the trunk base.
+    std::vector<uint8_t> protected_trunk(N, 0u);
+    protected_trunk[0] = 1u;
+    {
+        size_t cur = 0;
+        while (true) {
+            // Find depth==0 children of cur.
+            size_t next_trunk = N;
+            int total_kids = surviving_children[cur];
+            for (size_t ci : children[cur]) {
+                if (skel.nodes[ci].depth == 0) {
+                    next_trunk = ci;
+                    break;
+                }
+            }
+            if (total_kids >= 2 || next_trunk >= N) break;
+            protected_trunk[next_trunk] = 1u;
+            cur = next_trunk;
+        }
+    }
+
+    struct Entry {
+        int    depth;
+        float  radius;
+        float  seg_length;
+        size_t index;
+    };
+    // Min-heap ordered by (-depth, radius, seg_length, index):
+    // return true when `a` has LOWER peel priority than `b` (i.e. `b` peels first).
+    struct PeelLater {
+        bool operator()(const Entry& a, const Entry& b) const noexcept {
+            if (a.depth != b.depth)           return a.depth < b.depth;            // deeper peels first
+            if (a.radius != b.radius)         return a.radius > b.radius;          // thinner peels first
+            if (a.seg_length != b.seg_length) return a.seg_length > b.seg_length;  // shorter peels first
+            return a.index > b.index;                                              // deterministic tiebreak
+        }
+    };
+
+    std::priority_queue<Entry, std::vector<Entry>, PeelLater> pq;
+    auto make_entry = [&](size_t idx) -> Entry {
+        return Entry{
+            skel.nodes[idx].depth,
+            skel.nodes[idx].radius,
+            branch_length(skel, idx),
+            idx
+        };
+    };
+
+    for (size_t i = 1; i < N; ++i) {
+        if (skel.nodes[i].parent_index < 0) continue;
+        if (protected_trunk[i]) continue;
+        if (surviving_children[i] == 0) {
+            pq.push(make_entry(i));
+        }
+    }
+
+    constexpr int k_recheck_interval = 16;
+    int merged_since_check = 0;
+
+    while (!pq.empty()) {
+        const size_t u = pq.top().index;
+        pq.pop();
+        if (out_mask[u] || protected_trunk[u] || surviving_children[u] != 0) continue;
+
+        out_mask[u] = 1u;  // peeled tip: no bark, retained for leaf placement
+        const int p = skel.nodes[u].parent_index;
+        if (p >= 0 && static_cast<size_t>(p) < N) {
+            const size_t pu = static_cast<size_t>(p);
+            if (surviving_children[pu] > 0) --surviving_children[pu];
+            if (pu > 0 && surviving_children[pu] == 0 && !out_mask[pu] && !protected_trunk[pu]) {
+                pq.push(make_entry(pu));
+            }
+        }
+
         ++merged_since_check;
         if (merged_since_check >= k_recheck_interval) {
             merged_since_check = 0;
@@ -245,10 +285,8 @@ void merge_shortest_branches(const TreeSkeleton&    skel,
             if (last_est <= budget_tris) return;
         }
     }
-    // Final check covers the tail.
     last_est = estimate_tris(skel, r, out_mask);
-    (void)last_est;  // best-effort; if still over budget the trunk dominates
-                    // and there's nothing more we can merge.
+    (void)last_est;
 }
 
 } // anonymous namespace

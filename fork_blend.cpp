@@ -451,8 +451,8 @@ void apply_skin_rim_blend(BarkMeshOutput& bark,
                 prev_ring_start = ring_start;
             }
 
-            // Stitch parent rim sector -> first collar ring.
-            if (first_collar_vert_start >= 0 && sector.size() >= 2u) {
+            // Stitch parent rim sector -> first collar ring (including N_ps == 1 fan path).
+            if (first_collar_vert_start >= 0 && !sector.empty()) {
                 std::vector<float> collar_angles(static_cast<size_t>(N_p));
                 for (int i = 0; i < N_p; ++i) {
                     collar_angles[static_cast<size_t>(i)] =

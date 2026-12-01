@@ -18,8 +18,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
-#include <iterator>
 #include <cstring>
+#include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -33,23 +34,13 @@ struct Row {
     uint64_t    seed;
     const char* options;
     int         level;
-    int         bark_triangles;  // measured at the T1 tip
+    int         bark_triangles;
 };
 
-inline constexpr Row k_face_budget_overshoot[] = {
-    // T1 tip. Main (T0) for comparison, tool options: oak_7 L0 11986, oak_999 L0 10181 (both
-    // already over), oak_42 L0 9469, oak_123 L0 9515 / L1 under 4000.
-    {"oak", 7,   "test", 0, 11386},
-    {"oak", 42,  "test", 0, 14582},
-    {"oak", 123, "test", 0, 10750},
-    {"oak", 123, "test", 1, 4092},
-    {"oak", 999, "test", 0, 10916},
-    {"oak", 7,   "tool", 0, 11358},
-    {"oak", 42,  "tool", 0, 14542},
-    {"oak", 123, "tool", 0, 10750},
-    {"oak", 123, "tool", 1, 4081},
-    {"oak", 999, "tool", 0, 10877},
-};
+// Phase 4B-A (topology-preserving tip-inward peeling + accurate low-radial collar
+// accounting in face_budget.cpp) eliminated every bark-budget overshoot across all
+// 16 shipped trees x 3 LODs (both tool and test options) and all 8 shrubs.
+inline constexpr std::span<const Row> k_face_budget_overshoot{};
 
 class BarkBudgetCheck {
 public:
@@ -58,7 +49,7 @@ public:
     void check(const std::string& species, uint64_t seed, int level, int measured, int budget) {
         INFO(species << "_" << seed << " options=" << m_options << " L" << level << " bark_triangles=" << measured
                      << " budget=" << budget);
-        for (size_t i = 0; i < std::size(k_face_budget_overshoot); ++i) {
+        for (size_t i = 0; i < k_face_budget_overshoot.size(); ++i) {
             const Row& r = k_face_budget_overshoot[i];
             if (species != r.species || seed != r.seed || level != r.level || std::strcmp(r.options, m_options) != 0)
                 continue;
@@ -77,15 +68,12 @@ public:
 
     // For a case that builds every tree of its options set: every row of that set was seen.
     void require_every_row_visited() const {
-        int rows = 0;
-        for (size_t i = 0; i < std::size(k_face_budget_overshoot); ++i) {
+        for (size_t i = 0; i < k_face_budget_overshoot.size(); ++i) {
             if (std::strcmp(k_face_budget_overshoot[i].options, m_options) != 0) continue;
-            ++rows;
             INFO("row " << i << " " << k_face_budget_overshoot[i].species << "_" << k_face_budget_overshoot[i].seed
                         << " L" << k_face_budget_overshoot[i].level << " was never built");
             CHECK(std::find(m_visited.begin(), m_visited.end(), i) != m_visited.end());
         }
-        CHECK(rows > 0);  // while the table exists it is non-empty (T2 deletes it)
     }
 
 private:

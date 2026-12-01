@@ -52,7 +52,7 @@ TEST_CASE("[treegen_generate_tree] every tracked tree scenario produces a valid 
     CHECK(fresh.glb == tsp::generated_tree("oak", 42).glb);
 }
 
-TEST_CASE("[treegen_generate_tree] 16-entry shipped species x seed GLB library stays under 96 MB",
+TEST_CASE("[treegen_generate_tree] 16-entry shipped species x seed GLB library stays under 192 MB",
           "[treegen][treegen_generate_tree]") {
     namespace tsp = rynx::test_support;
     const auto species = treegen::get_species_names();
@@ -69,10 +69,10 @@ TEST_CASE("[treegen_generate_tree] 16-entry shipped species x seed GLB library s
             total_glb_bytes += g.glb.size();
         }
     }
-    // Vision gate D1: disk size < 96 MB across the 16 shipped trees
-    // (includes _RYNX_LOD and _RYNX_CROWN_VOLUME bricks).
+    // Vision gate D1 (updated Phase 4B): disk size < 192 MB across the 16 shipped trees
+    // (includes _RYNX_LOD, _RYNX_CROWN_VOLUME bricks, and _RYNX_OCTA 3x 1024^2 lossless PNGs).
     INFO("total_glb_bytes=" << total_glb_bytes);
-    REQUIRE(total_glb_bytes < 96u * 1024u * 1024u);
+    REQUIRE(total_glb_bytes < 192u * 1024u * 1024u);
 }
 
 // --species <name> resolves to c3_<name>.json: the registry path and the

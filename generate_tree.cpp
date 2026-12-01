@@ -13,6 +13,7 @@
 #include "leaf_budget.hpp"
 #include "leaf_geometry.hpp"
 #include "leaf_placement.hpp"
+#include "octa_baker.hpp"
 #include "space_colonization.hpp"
 
 #include <stb_image.h>
@@ -347,6 +348,69 @@ GeneratedTree generate_tree(const Scenario& s, uint64_t cli_seed) {
         }
     }
 
+    // Phase 4B — bake deterministic 8x8 upper-hemisphere octahedral crown atlases from
+    // final L0 geometry + CrownVolume F2_tensor AO (128 px canopy, 64 px mid-story shrubs).
+    if (!lods.empty() && g.images.size() >= 4u) {
+        struct OwnedRgba {
+            unsigned char* data = nullptr;
+            int w = 0, h = 0;
+            OwnedRgba() = default;
+            OwnedRgba(const OwnedRgba&) = delete;
+            OwnedRgba& operator=(const OwnedRgba&) = delete;
+            OwnedRgba(OwnedRgba&& o) noexcept : data(o.data), w(o.w), h(o.h) {
+                o.data = nullptr; o.w = 0; o.h = 0;
+            }
+            OwnedRgba& operator=(OwnedRgba&& o) noexcept {
+                if (this != &o) {
+                    if (data) stbi_image_free(data);
+                    data = o.data; w = o.w; h = o.h;
+                    o.data = nullptr; o.w = 0; o.h = 0;
+                }
+                return *this;
+            }
+            ~OwnedRgba() { if (data) stbi_image_free(data); }
+            OctaTextureView view() const { return { data, w, h }; }
+        };
+        auto decode_img = [&](size_t img_idx) -> OwnedRgba {
+            OwnedRgba r;
+            if (img_idx >= g.images.size() || g.images[img_idx].png_bytes.empty()) return r;
+            int comp = 0;
+            const auto& png = g.images[img_idx].png_bytes;
+            r.data = stbi_load_from_memory(
+                reinterpret_cast<const stbi_uc*>(png.data()), static_cast<int>(png.size()),
+                &r.w, &r.h, &comp, 4);
+            return r;
+        };
+
+        OwnedRgba bark_diff = decode_img(0);
+        OwnedRgba bark_nrm  = decode_img(1);
+        OwnedRgba bark_ao   = decode_img(2);
+        OwnedRgba bark_mr   = decode_img(3);
+        OwnedRgba leaf_diff = (has_leaves && g.images.size() > 4u) ? decode_img(4) : OwnedRgba{};
+        OwnedRgba leaf_nrm  = (has_leaves && g.images.size() > 5u) ? decode_img(5) : OwnedRgba{};
+        OwnedRgba leaf_tr   = (has_leaves && g.images.size() > 6u) ? decode_img(6) : OwnedRgba{};
+        OwnedRgba leaf_mr   = (has_leaves && g.images.size() > 7u) ? decode_img(7) : OwnedRgba{};
+
+        OctaBakeInput bin{};
+        bin.l0                = &lods[0];
+        bin.crown_volume      = g.crown_volume.has_value() ? &(*g.crown_volume) : nullptr;
+        bin.bark_diffuse      = bark_diff.view();
+        bin.bark_normal       = bark_nrm.view();
+        bin.bark_ao           = bark_ao.view();
+        bin.bark_mr           = bark_mr.view();
+        bin.leaf_albedo       = leaf_diff.view();
+        bin.leaf_normal       = leaf_nrm.view();
+        bin.leaf_translucency = leaf_tr.view();
+        bin.leaf_mr           = leaf_mr.view();
+        bin.grid_n            = 8;
+        bin.tile_px           = (s.tree.height_m < 5.0f) ? 64 : 128;
+
+        OctaBakeOutput baked = bake_octa_crown(bin);
+        if (!baked.albedo_png.empty() && !baked.normal_png.empty() && !baked.depth_ao_png.empty()) {
+            g.octa = std::move(baked);
+        }
+    }
+
     // Flat per-LOD PrimitiveData arrays + MeshData wrappers. Storage lives in
     // vectors so the spans inside MeshData stay valid through the GLB build.
     std::vector<std::vector<PrimitiveData>> per_lod_prims(lods.size());
@@ -429,6 +493,21 @@ GeneratedTree generate_tree(const Scenario& s, uint64_t cli_seed) {
         spec.tex0       = std::span<const uint8_t>(g.crown_volume->tex0.data(), g.crown_volume->tex0.size());
         spec.tex1       = std::span<const int8_t>(g.crown_volume->tex1.data(), g.crown_volume->tex1.size());
         meshes[0].crown_volume = spec;
+    }
+
+    if (g.octa.has_value() && !meshes.empty()) {
+        OctaSpec ospec{};
+        ospec.grid_n           = g.octa->grid_n;
+        ospec.tile_px          = g.octa->tile_px;
+        ospec.sphere_center[0] = g.octa->sphere_center[0];
+        ospec.sphere_center[1] = g.octa->sphere_center[1];
+        ospec.sphere_center[2] = g.octa->sphere_center[2];
+        ospec.sphere_radius    = g.octa->sphere_radius;
+        ospec.capture_radius   = g.octa->capture_radius;
+        ospec.albedo_png       = std::span<const uint8_t>(g.octa->albedo_png.data(), g.octa->albedo_png.size());
+        ospec.normal_png       = std::span<const uint8_t>(g.octa->normal_png.data(), g.octa->normal_png.size());
+        ospec.depth_ao_png     = std::span<const uint8_t>(g.octa->depth_ao_png.data(), g.octa->depth_ao_png.size());
+        meshes[0].octa = ospec;
     }
 
     std::string err;

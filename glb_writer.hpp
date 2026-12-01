@@ -92,6 +92,23 @@ struct CrownVolumeSpec {
     bool present() const { return dims[0] > 0 && dims[1] > 0 && dims[2] > 0; }
 };
 
+// Phase 4B `_RYNX_OCTA` v1 payload (8x8 upper-hemisphere octahedral crown atlases).
+// Emitted on meshes[0]; 3 lossless PNG bufferViews + bounding/capture sphere metadata.
+struct OctaSpec {
+    int   grid_n           = 0;
+    int   tile_px          = 0;
+    float sphere_center[3] = { 0.0f, 0.0f, 0.0f };
+    float sphere_radius    = 0.0f;
+    float capture_radius   = 0.0f;
+    std::span<const uint8_t> albedo_png;
+    std::span<const uint8_t> normal_png;
+    std::span<const uint8_t> depth_ao_png;
+    bool present() const {
+        return grid_n > 0 && tile_px > 0 && sphere_radius > 0.0f && capture_radius > 0.0f
+            && !albedo_png.empty() && !normal_png.empty() && !depth_ao_png.empty();
+    }
+};
+
 // C2 P7 — per-mesh data for multi-mesh GLB writes (LOD chains). Each MeshData
 // becomes a top-level meshes[i] entry. When lod_index >= 0, the mesh carries
 // `extensions._RYNX_LOD = { lod_index, lod_max_distance_m }`.
@@ -112,6 +129,8 @@ struct MeshData {
     uint32_t               bone_count = 0;
     // S-P1 `_RYNX_CROWN_VOLUME` v2 density tensor volume (mesh[0] only for leafy trees).
     CrownVolumeSpec        crown_volume;
+    // Phase 4B `_RYNX_OCTA` v1 L3 octahedral crown atlases (mesh[0] only).
+    OctaSpec               octa;
 };
 
 namespace glb_detail {
@@ -208,6 +227,15 @@ struct MeshJsonMeta {
     float crown_vol_cell_m    = 0.0f;
     float crown_vol_rho_cap   = 0.0f;
     float crown_vol_clumping  = 1.05f;
+    // Phase 4B `_RYNX_OCTA` v1 (albedo_png_bv < 0 = not present).
+    int   octa_grid_n          = 0;
+    int   octa_tile_px         = 0;
+    float octa_sphere_center[3] = { 0.0f, 0.0f, 0.0f };
+    float octa_sphere_radius   = 0.0f;
+    float octa_capture_radius  = 0.0f;
+    int   octa_albedo_png_bv   = -1;
+    int   octa_normal_png_bv   = -1;
+    int   octa_depth_ao_png_bv = -1;
 };
 
 // C6 P4 — forward-only material JSON emitter. Replaces the pop_back() hack
@@ -405,7 +433,8 @@ inline std::string build_json_multi_mesh(
     bool any_translucency = false,
     bool any_collision = false,
     bool any_bone = false,
-    bool any_crown_volume = false)
+    bool any_crown_volume = false,
+    bool any_octa = false)
 {
     std::string j;
     j.reserve(4096 + meshes_meta.size() * 256);
@@ -468,7 +497,7 @@ inline std::string build_json_multi_mesh(
 
     // extensionsUsed — emit when any extension is in use.
     const bool has_textures = (image_count > 0);
-    if (any_wind || any_lod || any_translucency || any_collision || any_bone || any_crown_volume) {
+    if (any_wind || any_lod || any_translucency || any_collision || any_bone || any_crown_volume || any_octa) {
         j += R"(,"extensionsUsed":[)";
         bool first = true;
         auto ext = [&](const char* name) {
@@ -481,6 +510,7 @@ inline std::string build_json_multi_mesh(
         if (any_crown_volume) ext("_RYNX_CROWN_VOLUME");
         if (any_translucency) ext("_RYNX_LEAF_TRANSLUCENCY");
         if (any_lod)          ext("_RYNX_LOD");
+        if (any_octa)         ext("_RYNX_OCTA");
         if (any_wind)         ext("_RYNX_WIND");
         j += ']';
     }
@@ -597,12 +627,13 @@ inline std::string build_json_multi_mesh(
             j += '}';
         }
         j += ']';
-        // Per-mesh extensions (_RYNX_BONE, _RYNX_COLLISION, _RYNX_CROWN_VOLUME, _RYNX_LOD).
+        // Per-mesh extensions (_RYNX_BONE, _RYNX_COLLISION, _RYNX_CROWN_VOLUME, _RYNX_LOD, _RYNX_OCTA).
         const bool has_lod  = (mm.lod_index >= 0);
         const bool has_col  = (mm.collision_half_length >= 0.0f);
         const bool has_bone = (mm.bone_table_bv >= 0 && mm.bone_count > 0);
         const bool has_cvol = (mm.crown_vol_tex0_bv >= 0 && mm.crown_vol_tex1_bv >= 0);
-        if (has_col || has_lod || has_bone || has_cvol) {
+        const bool has_octa = (mm.octa_albedo_png_bv >= 0 && mm.octa_normal_png_bv >= 0 && mm.octa_depth_ao_png_bv >= 0);
+        if (has_col || has_lod || has_bone || has_cvol || has_octa) {
             j += R"(,"extensions":{)";
             bool first_ext = true;
             if (has_bone) {
@@ -660,6 +691,30 @@ inline std::string build_json_multi_mesh(
                 j += R"(,"lod_screen_height_px":)";
                 j += f2s(mm.lod_screen_height_px);
                 j += '}';
+                first_ext = false;
+            }
+            if (has_octa) {
+                if (!first_ext) j += ',';
+                j += R"("_RYNX_OCTA":{"version":1,"grid_n":)";
+                j += i2s(mm.octa_grid_n);
+                j += R"(,"tile_px":)";
+                j += i2s(mm.octa_tile_px);
+                j += R"(,"sphere_center":[)";
+                j += f2s(mm.octa_sphere_center[0]); j += ',';
+                j += f2s(mm.octa_sphere_center[1]); j += ',';
+                j += f2s(mm.octa_sphere_center[2]);
+                j += R"(],"sphere_radius":)";
+                j += f2s(mm.octa_sphere_radius);
+                j += R"(,"capture_radius":)";
+                j += f2s(mm.octa_capture_radius);
+                j += R"(,"albedo_png_bv":)";
+                j += i2s(mm.octa_albedo_png_bv);
+                j += R"(,"normal_png_bv":)";
+                j += i2s(mm.octa_normal_png_bv);
+                j += R"(,"depth_ao_png_bv":)";
+                j += i2s(mm.octa_depth_ao_png_bv);
+                j += '}';
+                first_ext = false;
             }
             j += '}';
         }
@@ -1030,6 +1085,7 @@ inline bool build_glb_multi_mesh(std::span<const MeshData> meshes,
     bool any_collision    = false;
     bool any_bone         = false;
     bool any_crown_volume = false;
+    bool any_octa         = false;
     for (const auto& mm : meshes) {
         glb_detail::MeshJsonMeta meta;
         meta.first_prim = static_cast<int>(resolved.size());
@@ -1081,6 +1137,26 @@ inline bool build_glb_multi_mesh(std::span<const MeshData> meshes,
             meta.crown_vol_rho_cap  = cv.rho_cap;
             meta.crown_vol_clumping = cv.clumping;
             any_crown_volume = true;
+        }
+        // Phase 4B _RYNX_OCTA v1 validation (bufferViews filled during BIN layout).
+        if (mm.octa.present()) {
+            const auto& oc = mm.octa;
+            if (oc.grid_n < 2 || oc.grid_n > 32 || oc.tile_px < 16 || oc.tile_px > 512) {
+                set_err("write_glb_multi_mesh: octa grid_n/tile_px out of valid range");
+                return false;
+            }
+            if (!(oc.sphere_radius > 0.0f) || !(oc.capture_radius >= oc.sphere_radius)) {
+                set_err("write_glb_multi_mesh: octa sphere_radius/capture_radius invalid");
+                return false;
+            }
+            meta.octa_grid_n           = oc.grid_n;
+            meta.octa_tile_px          = oc.tile_px;
+            meta.octa_sphere_center[0] = oc.sphere_center[0];
+            meta.octa_sphere_center[1] = oc.sphere_center[1];
+            meta.octa_sphere_center[2] = oc.sphere_center[2];
+            meta.octa_sphere_radius    = oc.sphere_radius;
+            meta.octa_capture_radius   = oc.capture_radius;
+            any_octa = true;
         }
         meshes_meta.push_back(meta);
 
@@ -1342,6 +1418,21 @@ inline bool build_glb_multi_mesh(std::span<const MeshData> meshes,
         meshes_meta[mi].crown_vol_tex1_bv = t1_bv;
     }
 
+    // Phase 4B — append per-mesh _RYNX_OCTA lossless PNG bufferViews (target=0).
+    for (size_t mi = 0; mi < meshes.size(); ++mi) {
+        const auto& mm = meshes[mi];
+        if (!mm.octa.present()) continue;
+        int a_bv = add_bv(static_cast<int>(mm.octa.albedo_png.size()), 0);
+        glb_detail::append_bytes(bin, mm.octa.albedo_png.data(), mm.octa.albedo_png.size());
+        int n_bv = add_bv(static_cast<int>(mm.octa.normal_png.size()), 0);
+        glb_detail::append_bytes(bin, mm.octa.normal_png.data(), mm.octa.normal_png.size());
+        int d_bv = add_bv(static_cast<int>(mm.octa.depth_ao_png.size()), 0);
+        glb_detail::append_bytes(bin, mm.octa.depth_ao_png.data(), mm.octa.depth_ao_png.size());
+        meshes_meta[mi].octa_albedo_png_bv   = a_bv;
+        meshes_meta[mi].octa_normal_png_bv   = n_bv;
+        meshes_meta[mi].octa_depth_ao_png_bv = d_bv;
+    }
+
     // C6 P4 — append image bufferViews (target=0, 4-byte aligned).
     std::vector<int> image_bv_indices;
     bool any_translucency = false;
@@ -1367,7 +1458,8 @@ inline bool build_glb_multi_mesh(std::span<const MeshData> meshes,
         any_translucency,
         any_collision,
         any_bone,
-        any_crown_volume);
+        any_crown_volume,
+        any_octa);
 
     size_t json_pad = glb_detail::align_up(json.size()) - json.size();
     json.append(json_pad, ' ');

@@ -33,10 +33,11 @@ inline constexpr std::array<Row, 16> k_rows = {{
 }};
 
 // Upper-bound vertex ceilings summed over the 16 shipped trees, per level 0..2
-// (recorded from pre-T1 baseline; G1f enforces summed vertices stay at or below).
-inline constexpr std::array<long long, 3> k_t0_vertex_sum      = {303508, 97676, 39968};
-inline constexpr std::array<long long, 3> k_t0_bark_vertex_sum = {165052, 51500, 13784};
-inline constexpr std::array<long long, 3> k_t0_leaf_vertex_sum = {138456, 46176, 26184};
+// (updated in lockstep for Phase 4B-A bark peeling + Phase 4B-B L1/L2 canopy area
+// conservation: L1 subsample 0.30->0.48, L2 subsample 0.14->0.28).
+inline constexpr std::array<long long, 3> k_t0_vertex_sum      = {303508, 98706, 44988};
+inline constexpr std::array<long long, 3> k_t0_bark_vertex_sum = {165052, 39114, 10260};
+inline constexpr std::array<long long, 3> k_t0_leaf_vertex_sum = {138456, 59592, 34728};
 
 // Largest leaf_max_vertices_on_one_host at any level on a clean shipped tree:
 // [0] card species (birch, maple, oak, pine), [1] strip species.

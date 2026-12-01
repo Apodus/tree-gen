@@ -24,9 +24,8 @@ constexpr float k_lod_screen_height_px[3] = { 120.0f, 40.0f, 15.0f };
 // distance = (ref_h * ref_proj_y * ref_vp_h) / (2 * screen_px)
 constexpr float k_lod_fallback_distance_m[3] = { 45.0f, 135.0f, 360.0f };
 
-// C3-LOD-quality -> Botanical Sprig Uplift: moderated per-LOD leaf scale factor
-// avoids giant 2.0x plates at L2 while preserving canopy fill across L0/L1/L2.
-constexpr float k_lod_leaf_scale[3] = { 1.0f, 1.35f, 1.75f };
+// 4B-B canopy area conservation: L1 0.48*1.42^2 = 96.8%, L2 0.28*1.85^2 = 95.8%.
+constexpr float k_lod_leaf_scale[3] = { 1.00f, 1.42f, 1.85f };
 
 // Per-LOD radial targets — L0 is the base; L1 halves; L2 quarters.
 PerOrderRadial radial_target_for_lod(int lod_index) {
@@ -178,8 +177,9 @@ std::vector<LodOutput> emit_all_lods(const TreeSkeleton&            skel,
             // Segment-based strip emission. LOD controls strip_radius_threshold:
             // higher threshold at lower LODs = fewer qualifying segments.
             BranchStripOptions strip_opts;
-            strip_opts.strip_width_m          = leaf_geom_opts.leaf_size_m > 0.01f
-                                                ? leaf_geom_opts.leaf_size_m * 5.0f : 0.4f;
+            strip_opts.strip_width_m          = (leaf_geom_opts.leaf_size_m > 0.01f
+                                                ? leaf_geom_opts.leaf_size_m * 5.0f : 0.4f)
+                                                * k_lod_leaf_scale[i];
             strip_opts.strip_droop_angle      = 0.15f;
 
             // P4: per-tree angular jitter — breaks visual uniformity across

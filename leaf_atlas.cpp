@@ -39,27 +39,39 @@ namespace treegen {
         // chlorophyll blue absorption (linear B ~0.028..0.072 so blue sky SH9 ambient
         // does not shift shadowed foliage into cyan-teal) across all 4 boreal species.
         struct LinearRgb { float r, g, b; };
-        constexpr LinearRgb k_leaf_color[4] = {
-            /* OakLobed      */ { 0.205f, 0.275f, 0.038f },
-            /* PineNeedle    */ { 0.145f, 0.215f, 0.028f },
-            /* BirchSerrated */ { 0.320f, 0.415f, 0.072f },
-            /* MapleStar     */ { 0.290f, 0.335f, 0.060f },
+        constexpr LinearRgb k_leaf_color[8] = {
+            /* OakLobed        */ { 0.205f, 0.275f, 0.038f },
+            /* PineNeedle      */ { 0.145f, 0.215f, 0.028f },
+            /* BirchSerrated   */ { 0.320f, 0.415f, 0.072f },
+            /* MapleStar       */ { 0.290f, 0.335f, 0.060f },
+            /* FernFrond       */ { 0.140f, 0.340f, 0.048f },
+            /* HydroBroadleaf  */ { 0.180f, 0.380f, 0.055f },
+            /* IvyBroadleaf    */ { 0.085f, 0.210f, 0.036f },
+            /* HangingVineLeaf */ { 0.110f, 0.260f, 0.042f },
         };
-        static_assert(int(LeafShape::OakLobed)      == 0, "k_leaf_color index pinned to LeafShape enum order");
-        static_assert(int(LeafShape::PineNeedle)    == 1, "k_leaf_color index pinned to LeafShape enum order");
-        static_assert(int(LeafShape::BirchSerrated) == 2, "k_leaf_color index pinned to LeafShape enum order");
-        static_assert(int(LeafShape::MapleStar)     == 3, "k_leaf_color index pinned to LeafShape enum order");
+        static_assert(int(LeafShape::OakLobed)        == 0, "k_leaf_color index pinned to LeafShape enum order");
+        static_assert(int(LeafShape::PineNeedle)      == 1, "k_leaf_color index pinned to LeafShape enum order");
+        static_assert(int(LeafShape::BirchSerrated)   == 2, "k_leaf_color index pinned to LeafShape enum order");
+        static_assert(int(LeafShape::MapleStar)       == 3, "k_leaf_color index pinned to LeafShape enum order");
+        static_assert(int(LeafShape::FernFrond)       == 4, "k_leaf_color index pinned to LeafShape enum order");
+        static_assert(int(LeafShape::HydroBroadleaf)  == 5, "k_leaf_color index pinned to LeafShape enum order");
+        static_assert(int(LeafShape::IvyBroadleaf)    == 6, "k_leaf_color index pinned to LeafShape enum order");
+        static_assert(int(LeafShape::HangingVineLeaf) == 7, "k_leaf_color index pinned to LeafShape enum order");
 
         // Row-0 single-leaf gradient parameters.
         struct GradientParams {
             float tip_to_base_strength;
             bool  apply_edge_tint;
         };
-        constexpr GradientParams k_gradient[4] = {
-            /* OakLobed      */ { 0.25f, true  },
-            /* PineNeedle    */ { 0.15f, false },
-            /* BirchSerrated */ { 0.20f, true  },
-            /* MapleStar     */ { 0.30f, true  },
+        constexpr GradientParams k_gradient[8] = {
+            /* OakLobed        */ { 0.25f, true  },
+            /* PineNeedle      */ { 0.15f, false },
+            /* BirchSerrated   */ { 0.20f, true  },
+            /* MapleStar       */ { 0.30f, true  },
+            /* FernFrond       */ { 0.18f, false },
+            /* HydroBroadleaf  */ { 0.18f, false },
+            /* IvyBroadleaf    */ { 0.22f, false },
+            /* HangingVineLeaf */ { 0.20f, false },
         };
 
         constexpr std::array<LeafShape, 4> k_species_in_atlas = {
@@ -67,6 +79,13 @@ namespace treegen {
             LeafShape::PineNeedle,
             LeafShape::BirchSerrated,
             LeafShape::MapleStar,
+        };
+
+        constexpr std::array<LeafShape, 4> k_botanical_species_in_atlas = {
+            LeafShape::FernFrond,
+            LeafShape::HydroBroadleaf,
+            LeafShape::IvyBroadleaf,
+            LeafShape::HangingVineLeaf,
         };
 
         inline float clampf(float x, float lo, float hi) {
@@ -540,6 +559,38 @@ namespace treegen {
                 add_vein_seg(base, vec2{-0.70f, +0.42f}, 0.068f, 0.80f);
                 add_vein_seg(base, vec2{+0.46f, -0.22f}, 0.058f, 0.70f);
                 add_vein_seg(base, vec2{-0.46f, -0.22f}, 0.058f, 0.70f);
+            } else if (sp == LeafShape::FernFrond) {
+                const float roots[5] = { -0.56f, -0.26f, +0.04f, +0.34f, +0.62f };
+                const float tx[5]    = {  0.32f,  0.46f,  0.48f,  0.38f,  0.22f };
+                for (int k = 0; k < 5; ++k) {
+                    add_vein_seg(vec2{0.0f, roots[k]}, vec2{+tx[k], roots[k] + 0.14f}, 0.045f, 0.55f);
+                    add_vein_seg(vec2{0.0f, roots[k]}, vec2{-tx[k], roots[k] + 0.14f}, 0.045f, 0.55f);
+                }
+            } else if (sp == LeafShape::HydroBroadleaf) {
+                const float roots[4] = { -0.46f, -0.16f, +0.14f, +0.44f };
+                const float tx[4]    = {  0.50f,  0.62f,  0.50f,  0.32f };
+                const float ty[4]    = { -0.20f, +0.12f, +0.42f, +0.66f };
+                for (int k = 0; k < 4; ++k) {
+                    add_vein_seg(vec2{0.0f, roots[k]}, vec2{+tx[k], ty[k]}, 0.052f, 0.62f);
+                    add_vein_seg(vec2{0.0f, roots[k]}, vec2{-tx[k], ty[k]}, 0.052f, 0.62f);
+                }
+            } else if (sp == LeafShape::IvyBroadleaf) {
+                // Iconic pale palmate English ivy venation radiating into all 5 lobes.
+                const vec2 base{0.0f, -0.20f};
+                add_vein_seg(base, vec2{+0.66f, +0.26f}, 0.072f, 0.88f);
+                add_vein_seg(base, vec2{-0.66f, +0.26f}, 0.072f, 0.88f);
+                add_vein_seg(base, vec2{+0.44f, -0.32f}, 0.060f, 0.78f);
+                add_vein_seg(base, vec2{-0.44f, -0.32f}, 0.060f, 0.78f);
+                add_vein_seg(vec2{0.0f, +0.24f}, vec2{+0.24f, +0.52f}, 0.048f, 0.65f);
+                add_vein_seg(vec2{0.0f, +0.24f}, vec2{-0.24f, +0.52f}, 0.048f, 0.65f);
+            } else if (sp == LeafShape::HangingVineLeaf) {
+                const float roots[4] = { -0.44f, -0.14f, +0.16f, +0.44f };
+                const float tx[4]    = {  0.52f,  0.56f,  0.40f,  0.22f };
+                const float ty[4]    = { -0.18f, +0.12f, +0.40f, +0.66f };
+                for (int k = 0; k < 4; ++k) {
+                    add_vein_seg(vec2{0.0f, roots[k]}, vec2{+tx[k], ty[k]}, 0.052f, 0.68f);
+                    add_vein_seg(vec2{0.0f, roots[k]}, vec2{-tx[k], ty[k]}, 0.052f, 0.68f);
+                }
             }
             return v;
         }
@@ -768,14 +819,35 @@ namespace treegen {
                     lr *= shoot_ao; lg *= shoot_ao; lb *= shoot_ao;
 
                     // Woody midrib & secondary vein tint (harmonized with NH-2b blue floor).
-                    if (vn.midrib > 0.01f) {
-                        const float m = 0.35f * vn.midrib;
-                        lr = lr * (1.0f - m) + (0.28f * lf.luma_mul) * m;
-                        lg = lg * (1.0f - m) + (0.27f * lf.luma_mul) * m;
-                        lb = lb * (1.0f - m) + (0.052f * lf.luma_mul) * m;
+                    if (sp == LeafShape::IvyBroadleaf) {
+                        // Characteristic pale silver-sage veins on English ivy (Hedera helix).
+                        const float pv = std::max(vn.midrib, vn.height * 0.85f);
+                        if (pv > 0.05f) {
+                            const float m = 0.48f * pv;
+                            lr = lr * (1.0f - m) + (0.24f * lf.luma_mul) * m;
+                            lg = lg * (1.0f - m) + (0.36f * lf.luma_mul) * m;
+                            lb = lb * (1.0f - m) + (0.11f * lf.luma_mul) * m;
+                        }
+                    } else if (sp == LeafShape::FernFrond || sp == LeafShape::HydroBroadleaf) {
+                        // Fresh herbaceous green midrib/veins (brighter pale-green vascular spine).
+                        if (vn.midrib > 0.01f) {
+                            const float m = 0.34f * vn.midrib;
+                            lr = lr * (1.0f - m) + (0.22f * lf.luma_mul) * m;
+                            lg = lg * (1.0f - m) + (0.44f * lf.luma_mul) * m;
+                            lb = lb * (1.0f - m) + (0.075f * lf.luma_mul) * m;
+                        }
+                        const float vein_dark = 1.0f - 0.08f * vn.height;
+                        lr *= vein_dark; lg *= vein_dark; lb *= vein_dark;
+                    } else {
+                        if (vn.midrib > 0.01f) {
+                            const float m = 0.35f * vn.midrib;
+                            lr = lr * (1.0f - m) + (0.28f * lf.luma_mul) * m;
+                            lg = lg * (1.0f - m) + (0.27f * lf.luma_mul) * m;
+                            lb = lb * (1.0f - m) + (0.052f * lf.luma_mul) * m;
+                        }
+                        const float vein_dark = 1.0f - 0.12f * vn.height;
+                        lr *= vein_dark; lg *= vein_dark; lb *= vein_dark;
                     }
-                    const float vein_dark = 1.0f - 0.12f * vn.height;
-                    lr *= vein_dark; lg *= vein_dark; lb *= vein_dark;
 
                     // Subtle organic margin warmth at blade rim.
                     const float rim = 1.0f - smoothstep(0.35f, 0.90f, edge_interior);
@@ -804,8 +876,11 @@ namespace treegen {
                     }
                     const float nz = std::sqrt(std::max(0.28f, 1.0f - nx * nx - ny * ny));
 
-                    // --- 3. Per-leaf Roughness (glTF G in [0.64, 0.86]) ---
-                    const float rough = clampf(lf.rough_base + 0.12f * vn.height + 0.04f * vn.midrib, 0.64f, 0.86f);
+                    // --- 3. Per-leaf Roughness (glTF G in [0.48, 0.86]) ---
+                    const float ro_lo = (sp == LeafShape::IvyBroadleaf) ? 0.48f
+                                      : (sp == LeafShape::HydroBroadleaf || sp == LeafShape::HangingVineLeaf) ? 0.54f
+                                      : 0.64f;
+                    const float rough = clampf(lf.rough_base + 0.12f * vn.height + 0.04f * vn.midrib, ro_lo, 0.86f);
 
                     // --- 4. Per-leaf Translucency (strictly >= 0.065 on ALL alpha>0!) ---
                     float trans = lf.trans_base + 0.10f * (1.0f - edge_interior) + 0.06f * t_tip;
@@ -1272,6 +1347,258 @@ namespace treegen {
             return c;
         }
 
+        // Stamp a herbaceous green petiole / rachis segment for FernFrond & HydroBroadleaf.
+        void stamp_herbaceous_petiole(CellChannels& c, std::vector<uint8_t>& owner,
+                                      vec2 a, vec2 b, float half_w, int subcluster_id) {
+            constexpr int W = K_LEAF_CELL_PX;
+            const uint8_t my_tag = static_cast<uint8_t>(subcluster_id + 1);
+            const float dx = b.x - a.x;
+            const float dy = b.y - a.y;
+            const float len = std::sqrt(dx * dx + dy * dy);
+            if (len < 1.0f) return;
+
+            const float ux = dx / len;
+            const float uy = dy / len;
+            const float px = -uy;
+            const float py =  ux;
+
+            const int min_x = std::max(K_LEAF_SPRIG_RECESS_PX, static_cast<int>(std::floor(std::min(a.x, b.x) - half_w - 1.0f)));
+            const int max_x = std::min(W - K_LEAF_SPRIG_RECESS_PX - 1, static_cast<int>(std::ceil(std::max(a.x, b.x) + half_w + 1.0f)));
+            const int min_y = std::max(K_LEAF_SPRIG_RECESS_PX, static_cast<int>(std::floor(std::min(a.y, b.y) - half_w - 1.0f)));
+            const int max_y = std::min(W - K_LEAF_SPRIG_RECESS_PX - 1, static_cast<int>(std::ceil(std::max(a.y, b.y) + half_w + 1.0f)));
+
+            for (int y = min_y; y <= max_y; ++y) {
+                for (int x = min_x; x <= max_x; ++x) {
+                    if (!in_sprig_safe_mask(x, y)) continue;
+                    const vec2 pt{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f};
+                    float t = 0.0f;
+                    const float d = seg_dist(pt, a, b, &t);
+                    const float hw_t = half_w * (1.0f - 0.30f * t);
+                    if (d > hw_t) continue;
+                    if (near_other_subcluster(owner, x, y, my_tag, 1)) continue;
+
+                    const size_t ci = static_cast<size_t>(y) * W + x;
+                    const float cross_s = clampf(((pt.x - a.x) * px + (pt.y - a.y) * py) / std::max(0.5f, hw_t), -1.0f, 1.0f);
+                    const float nx =  px * cross_s * 0.65f;
+                    const float ny = -py * cross_s * 0.65f;
+                    const float nz = std::sqrt(std::max(0.25f, 1.0f - nx * nx - ny * ny));
+
+                    const float shade = 0.78f + 0.24f * (1.0f - std::abs(cross_s));
+                    c.alpha[ci]    = 255;
+                    c.albedo_r[ci] = srgb_byte(0.145f * shade);
+                    c.albedo_g[ci] = srgb_byte(0.320f * shade);
+                    c.albedo_b[ci] = srgb_byte(0.052f * shade);
+                    c.norm_x[ci]   = u8_from_01(nx * 0.5f + 0.5f);
+                    c.norm_y[ci]   = u8_from_01(ny * 0.5f + 0.5f);
+                    c.norm_z[ci]   = u8_from_01(nz * 0.5f + 0.5f);
+                    c.rough[ci]    = u8_from_01(0.62f);
+                    c.trans[ci]    = u8_from_01(0.28f + 0.08f * (1.0f - std::abs(cross_s)));
+                    owner[ci]      = my_tag;
+                }
+            }
+        }
+
+        // Bake one botanical sprig cell (Rows 1..3 of the 2nd 4x4 Botanical Atlas).
+        CellChannels bake_botanical_sprig_cell(LeafShape sp, int variant_row,
+                                               const std::array<int, 2>& cluster_cell_grid) {
+            CellChannels c;
+            std::vector<uint8_t> owner(CellChannels::N, 0);
+
+            const LeafShapeMesh mesh = shape_mesh_for(sp);
+            const float gscale = sprig_grid_scale(cluster_cell_grid);
+
+            pcg32 rng;
+            constexpr uint64_t k_stream_bot = 0xB0'7A'04'5E'EDULL;
+            rng.seed(static_cast<uint64_t>(sp) * 31ULL + static_cast<uint64_t>(variant_row) * 149ULL,
+                     k_stream_bot);
+            auto rand_sym = [&]() -> float { return rng.next_float_01() * 2.0f - 1.0f; };
+
+            std::vector<SprigLeafSpec> leaves;
+            std::vector<std::tuple<vec2, vec2, int>> petioles;
+
+            const bool herbaceous = (sp == LeafShape::FernFrond || sp == LeafShape::HydroBroadleaf);
+            const float rough_center = (sp == LeafShape::IvyBroadleaf) ? 0.54f
+                                     : (sp == LeafShape::HydroBroadleaf) ? 0.58f
+                                     : (sp == LeafShape::HangingVineLeaf) ? 0.60f
+                                     : 0.66f;
+            const float trans_center = (sp == LeafShape::FernFrond) ? 0.72f
+                                     : (sp == LeafShape::HydroBroadleaf) ? 0.68f
+                                     : (sp == LeafShape::IvyBroadleaf) ? 0.52f
+                                     : 0.62f;
+
+            auto add_leaf_at = [&](int sc_id, vec2 anchor, vec2 center, float dir_deg, float radius,
+                                   float warmth, float tilt_deg) {
+                const float r = radius * gscale;
+                const float margin = r + static_cast<float>(K_LEAF_SPRIG_RECESS_PX) + 2.0f;
+                const float cx = clampf(center.x, margin, static_cast<float>(K_LEAF_CELL_PX) - margin);
+                const float cy = clampf(center.y, margin, static_cast<float>(K_LEAF_CELL_PX) - margin);
+                const float dir_rad = dir_deg * k_deg;
+                const float fx = -std::sin(dir_rad);
+                const float fy = -std::cos(dir_rad);
+                const float tilt_mag = (tilt_deg + rand_sym() * 5.0f) * k_deg;
+
+                SprigLeafSpec lf;
+                lf.cx            = cx;
+                lf.cy            = cy;
+                lf.radius        = r;
+                lf.angle         = dir_rad;
+                lf.tilt_x        = clampf( fx * tilt_mag + rand_sym() * 9.0f * k_deg, -0.48f, 0.48f);
+                lf.tilt_y        = clampf(-fy * tilt_mag + rand_sym() * 9.0f * k_deg, -0.48f, 0.48f);
+                lf.luma_mul      = 1.0f + rand_sym() * 0.13f;
+                lf.warmth        = clampf(warmth + rand_sym() * 0.16f, 0.0f, 1.0f);
+                lf.rough_base    = clampf(rough_center + rand_sym() * 0.05f, 0.48f, 0.78f);
+                lf.trans_base    = clampf(trans_center + rand_sym() * 0.08f, 0.44f, 0.80f);
+                lf.anchor_px     = anchor;
+                lf.subcluster_id = sc_id;
+
+                const vec2 leaf_join{ cx - fx * (0.10f * r), cy - fy * (0.10f * r) };
+                petioles.emplace_back(anchor, leaf_join, sc_id);
+                leaves.push_back(lf);
+            };
+
+            if (sp == LeafShape::FernFrond) {
+                // Pinnate arching fern frond sprays: 3 curving fronds radiating from a
+                // lush basal rosette core with pairs of serrated pinna blades along each rachis.
+                const float base_angles[3] = {
+                    (variant_row == 1) ? -34.0f : (variant_row == 2 ? -42.0f : -28.0f),
+                    (variant_row == 1) ?   4.0f : (variant_row == 2 ?  -6.0f :  10.0f),
+                    (variant_row == 1) ?  38.0f : (variant_row == 2 ?  34.0f :  44.0f),
+                };
+                const vec2 root_anchor{ 128.0f + (variant_row - 2) * 10.0f, 206.0f };
+                for (int f = 0; f < 3; ++f) {
+                    const float ang0 = base_angles[f];
+                    const float curve = (f == 0) ? -14.0f : (f == 2 ? +14.0f : (variant_row == 2 ? -8.0f : +6.0f));
+                    const float len = (f == 1) ? 148.0f : 126.0f;
+                    vec2 prev_pt = root_anchor;
+                    for (int step = 1; step <= 4; ++step) {
+                        const float t = static_cast<float>(step) / 4.0f;
+                        const float a_deg = ang0 + curve * t;
+                        const float a_rad = a_deg * k_deg;
+                        const vec2 pt{
+                            root_anchor.x - std::sin(a_rad) * (len * t),
+                            root_anchor.y - std::cos(a_rad) * (len * t),
+                        };
+                        petioles.emplace_back(prev_pt, pt, f);
+                        const float r_blade = (42.0f - 10.0f * t) + rand_sym() * 3.0f;
+                        const float warm = 0.25f + 0.60f * t;
+                        // Paired pinnae fanning left & right along the curved rachis.
+                        if (step < 4) {
+                            add_leaf_at(f, pt, vec2{pt.x - std::cos(a_rad) * 20.0f, pt.y + std::sin(a_rad) * 20.0f},
+                                        a_deg - 48.0f, r_blade * 0.85f, warm, 22.0f);
+                            add_leaf_at(f, pt, vec2{pt.x + std::cos(a_rad) * 20.0f, pt.y - std::sin(a_rad) * 20.0f},
+                                        a_deg + 48.0f, r_blade * 0.85f, warm, 22.0f);
+                        } else {
+                            // Terminal arching frond apex.
+                            add_leaf_at(f, pt, pt, a_deg, r_blade * 0.95f, 0.85f, 18.0f);
+                        }
+                        prev_pt = pt;
+                    }
+                }
+            } else if (sp == LeafShape::HydroBroadleaf) {
+                // Lush edible leafy-green rosette (basil/chard/butterhead clusters) with
+                // overlapping cupped ovate leaves fanning out of succulent central petioles.
+                const vec2 core{ 128.0f + (variant_row - 2) * 8.0f, 134.0f + (variant_row == 3 ? 8.0f : 0.0f) };
+                const int outer_n = (variant_row == 3) ? 5 : 6;
+                for (int k = 0; k < outer_n; ++k) {
+                    const float deg = -165.0f + (330.0f * static_cast<float>(k)) / static_cast<float>(outer_n)
+                                    + static_cast<float>(variant_row) * 19.0f + rand_sym() * 10.0f;
+                    const float rad = deg * k_deg;
+                    const float dist = 42.0f + rand_sym() * 6.0f;
+                    const vec2 pt{ core.x - std::sin(rad) * dist, core.y - std::cos(rad) * dist };
+                    add_leaf_at(k % 3, core, pt, deg, 44.0f + rand_sym() * 5.0f, 0.25f + 0.30f * rng.next_float_01(), 26.0f);
+                }
+                // Inner young sunlit heart leaves.
+                for (int k = 0; k < 3; ++k) {
+                    const float deg = -110.0f + 110.0f * static_cast<float>(k) + static_cast<float>(variant_row) * 25.0f;
+                    const float rad = deg * k_deg;
+                    const vec2 pt{ core.x - std::sin(rad) * 18.0f, core.y - std::cos(rad) * 18.0f };
+                    add_leaf_at(3, core, pt, deg, 34.0f + rand_sym() * 4.0f, 0.78f, 16.0f);
+                }
+            } else if (sp == LeafShape::IvyBroadleaf) {
+                // Climbing English ivy shoots: sinuous vine stem running bottom -> top with
+                // alternating 5-lobed cordate ivy leaves facing outward into the light.
+                const float x_shift = (variant_row == 1) ? -14.0f : (variant_row == 2 ? +12.0f : 0.0f);
+                const vec2 nodes[5] = {
+                    { 128.0f + x_shift,        204.0f },
+                    { 112.0f - x_shift * 0.5f, 164.0f },
+                    { 142.0f + x_shift * 0.4f, 126.0f },
+                    { 116.0f - x_shift * 0.4f,  90.0f },
+                    { 132.0f + x_shift * 0.3f,  58.0f },
+                };
+                for (int k = 0; k < 4; ++k) petioles.emplace_back(nodes[k], nodes[k + 1], k % 3);
+                const float side_deg[5] = { -118.0f, +72.0f, -68.0f, +58.0f, -8.0f };
+                const float side_rad[5] = { 44.0f, 48.0f, 46.0f, 42.0f, 36.0f };
+                for (int k = 0; k < 5; ++k) {
+                    const float deg = side_deg[k] + rand_sym() * 14.0f;
+                    const float r   = side_rad[k] + rand_sym() * 4.0f;
+                    const float rad = deg * k_deg;
+                    const vec2 pt{ nodes[k].x - std::sin(rad) * (0.55f * r), nodes[k].y - std::cos(rad) * (0.55f * r) };
+                    add_leaf_at(k % 3, nodes[k], pt, deg, r, 0.18f + 0.15f * static_cast<float>(k), 22.0f);
+                    // Paired smaller companion leaf on opposite side of mid-nodes.
+                    if (k >= 1 && k <= 3) {
+                        const float opp = -side_deg[k] + rand_sym() * 16.0f;
+                        const float orad = opp * k_deg;
+                        const float rr = r * 0.78f;
+                        const vec2 opt{ nodes[k].x - std::sin(orad) * (0.52f * rr), nodes[k].y - std::cos(orad) * (0.52f * rr) };
+                        add_leaf_at((k + 1) % 3, nodes[k], opt, opp, rr, 0.25f + 0.14f * static_cast<float>(k), 24.0f);
+                    }
+                }
+            } else {
+                // HangingVineLeaf: cascading heart-shaped philodendron/vine trail draping
+                // downward along two slender curving runners with drip-tips pointing down.
+                const float spread = (variant_row == 3) ? 26.0f : 20.0f;
+                for (int strand = 0; strand < 2; ++strand) {
+                    const float sx = (strand == 0 ? -spread : +spread) + (variant_row - 2) * 6.0f;
+                    const vec2 pts[4] = {
+                        { 128.0f + sx * 0.5f,  52.0f },
+                        { 128.0f + sx * 1.1f,  98.0f },
+                        { 128.0f + sx * 0.8f, 148.0f },
+                        { 128.0f + sx * 1.2f, 196.0f },
+                    };
+                    for (int k = 0; k < 3; ++k) petioles.emplace_back(pts[k], pts[k + 1], strand * 2 + (k & 1));
+                    for (int k = 0; k < 4; ++k) {
+                        const float base_down = 180.0f + (strand == 0 ? -28.0f : +28.0f) + (k % 2 == 0 ? -22.0f : +22.0f);
+                        const float deg = base_down + rand_sym() * 16.0f;
+                        const float r   = (42.0f - 3.0f * static_cast<float>(k)) + rand_sym() * 4.0f;
+                        const float rad = deg * k_deg;
+                        const vec2 pt{ pts[k].x - std::sin(rad) * (0.48f * r), pts[k].y - std::cos(rad) * (0.48f * r) };
+                        add_leaf_at(strand * 2 + (k & 1), pts[k], pt, deg, r, 0.22f + 0.18f * static_cast<float>(k), 24.0f);
+                    }
+                }
+            }
+
+            for (const auto& [pa, pb, sc_id] : petioles) {
+                if (herbaceous) {
+                    stamp_herbaceous_petiole(c, owner, pa, pb, 2.5f, sc_id);
+                } else {
+                    stamp_petiole_stub(c, owner, pa, pb, 2.3f, sc_id);
+                }
+            }
+            for (const auto& lf : leaves) {
+                stamp_sprig_leaf(c, owner, sp, mesh, lf);
+            }
+
+            dilate_cell_channels(c, 6, K_LEAF_CELL_PAD_PX);
+            return c;
+        }
+
+        // Bake all 16 cells of the 2nd 4x4 Botanical Sprig Atlas (seed-independent).
+        std::array<CellChannels, 16> bake_botanical_atlas_cells(const std::array<int, 2>& cluster_cell_grid) {
+            std::array<CellChannels, 16> cells;
+            auto at = [&](int row, int col) -> CellChannels& {
+                return cells[static_cast<size_t>(row * K_LEAF_ATLAS_DIM + col)];
+            };
+
+            for (LeafShape sp : k_botanical_species_in_atlas) {
+                const int col = leaf_atlas_cell_col(sp);
+                at(0, col) = bake_single_leaf_cell(sp);
+                for (int row = K_LEAF_SPRIG_ROW_MIN; row <= K_LEAF_SPRIG_ROW_MAX; ++row) {
+                    at(row, col) = bake_botanical_sprig_cell(sp, row, cluster_cell_grid);
+                }
+            }
+            return cells;
+        }
+
         // Bake all 16 atlas cells once (4x4 grid indexed row * 4 + col).
         std::array<CellChannels, 16> bake_all_atlas_cells(const std::array<int, 2>& cluster_cell_grid) {
             std::array<CellChannels, 16> cells;
@@ -1380,7 +1707,9 @@ namespace treegen {
                                                const std::array<int, 2>& cluster_cell_grid,
                                                LeafShape species,
                                                float translucency_scale) {
-        auto cells = bake_all_atlas_cells(cluster_cell_grid);
+        auto cells = is_botanical_shape(species)
+            ? bake_botanical_atlas_cells(cluster_cell_grid)
+            : bake_all_atlas_cells(cluster_cell_grid);
         // Apply per-scenario translucency scale override only when it deviates from
         // the species' canonical CLM5 Table 2.3.1 scale baked into the shared atlas.
         const float canonical = canonical_translucency_scale(species);

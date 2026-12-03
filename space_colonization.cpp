@@ -79,6 +79,9 @@ TreeSkeleton grow_skeleton(const TreeDescriptor& desc, uint64_t seed_effective) 
     const Aabb aabb = envelope_aabb(desc.envelope.shape, desc.envelope, desc.height_m);
     const vec3 extent = aabb.max - aabb.min;
     const float crown_base_z = desc.branching.crown_base_fraction * desc.height_m;
+    const bool is_wall_sheet = (desc.envelope.shape == EnvelopeShape::WallSheet);
+    const bool is_hanging    = (desc.envelope.shape == EnvelopeShape::HangingCurtain);
+    const bool is_planar     = is_wall_sheet || is_hanging;
 
     // C11: gradual branching onset — linear attractor density ramp near crown base.
     const float onset_ramp = desc.crown_onset_ramp_fraction;
@@ -96,11 +99,13 @@ TreeSkeleton grow_skeleton(const TreeDescriptor& desc, uint64_t seed_effective) 
             aabb.min.y + extent.y * h.y,
             aabb.min.z + extent.z * h.z,
         };
-        if (candidate.z >= crown_base_z &&
+        const float axial_dist = is_hanging ? -candidate.z : candidate.z;
+        const bool  past_base  = is_hanging ? (candidate.z <= -crown_base_z) : (candidate.z >= crown_base_z);
+        if (past_base &&
             envelope_contains(desc.envelope.shape, desc.envelope, candidate, desc.height_m)) {
             // Onset ramp: accept with probability proportional to height in ramp zone.
-            if (onset_ramp > 0.0f && candidate.z < onset_ceil) {
-                const float p = (candidate.z - crown_base_z) / (onset_ceil - crown_base_z);
+            if (onset_ramp > 0.0f && axial_dist < onset_ceil) {
+                const float p = (axial_dist - crown_base_z) / (onset_ceil - crown_base_z);
                 // Use halton_idx bit-hash as deterministic uniform [0,1) source.
                 const float u = static_cast<float>(hi * 2654435761u & 0xFFFFu) / 65536.0f;
                 if (u >= p) continue;
@@ -109,17 +114,103 @@ TreeSkeleton grow_skeleton(const TreeDescriptor& desc, uint64_t seed_effective) 
         }
     }
 
-    // Step 2: seed trunk. When crown_base_fraction > 0, pre-build a trunk
-    // chain from z=0 to z=crown_base_z so the topmost tip can reach
-    // attractors in the crown zone. Without this, the root at z=0 is outside
-    // the influence_radius of the nearest attractor and the tree never grows.
-    //
-    // C11: trunk sway — small lateral sinusoidal displacement gives a natural
-    // slight spiral instead of a perfectly straight stick.
+    // Step 2: seed trunk / vine runners.
     const float sway_amp = desc.trunk_sway_amplitude_m < 0.0f
                                ? 0.03f * desc.height_m
                                : desc.trunk_sway_amplitude_m;
-    {
+    std::vector<int> tips;
+    const float wall_y_min = std::min(0.045f, desc.envelope.depth_m * 0.45f);
+    const float wall_y_max = std::max(wall_y_min + 0.01f, desc.envelope.depth_m);
+    const float wall_y_root = std::clamp(0.055f, wall_y_min, wall_y_max);
+    auto clamp_planar_pos = [&](vec3 p) -> vec3 {
+        if (!is_planar) return p;
+        p.y = std::clamp(p.y, wall_y_min, wall_y_max);
+        if (is_hanging) {
+            p.z = std::min(p.z, -0.005f);
+        } else {
+            p.z = std::max(p.z, 0.0f);
+        }
+        return p;
+    };
+
+    if (is_wall_sheet) {
+        // WallSheet: root at (0, 0.055, 0) with 3 spreading basal climbing runners
+        // strictly in +Y > 0 so vines fan organically across the wall face.
+        BranchNode root;
+        root.parent_index   = -1;
+        root.position       = {0.0f, wall_y_root, 0.0f};
+        root.axis           = {0.0f, 0.0f, 1.0f};
+        root.depth          = 0;
+        root.t_along_parent = 1.0f;
+        root.wind_tier      = 0;
+        skel.nodes.push_back(root);
+
+        const float step = desc.branching.growth_distance;
+        const float half_w = desc.envelope.width_m * 0.5f;
+        const float runner_x[3] = { 0.0f, -half_w * 0.34f, +half_w * 0.34f };
+        const float runner_z[3] = { std::max(crown_base_z, step), std::max(crown_base_z, step * 0.85f), std::max(crown_base_z, step * 0.90f) };
+        const float runner_y[3] = { wall_y_root + 0.01f, wall_y_root + 0.015f, wall_y_root + 0.015f };
+
+        for (int r = 0; r < 3; ++r) {
+            const vec3 target = clamp_planar_pos({runner_x[r], runner_y[r], runner_z[r]});
+            const vec3 delta  = target - root.position;
+            const float dist  = length(delta);
+            const int segs    = std::max(1, static_cast<int>(std::ceil(dist / std::max(step, 0.02f))));
+            int parent = 0;
+            for (int s = 1; s <= segs; ++s) {
+                const float f = static_cast<float>(s) / static_cast<float>(segs);
+                BranchNode n;
+                n.parent_index   = parent;
+                n.position       = clamp_planar_pos(root.position + delta * f);
+                n.axis           = dist > 1e-5f ? (delta / dist) : vec3{0.0f, 0.0f, 1.0f};
+                n.depth          = (r == 0) ? 0 : 1;
+                n.t_along_parent = 1.0f;
+                n.wind_tier      = 0;
+                parent = static_cast<int>(skel.nodes.size());
+                skel.nodes.push_back(n);
+            }
+            tips.push_back(parent);
+        }
+    } else if (is_hanging) {
+        // HangingCurtain: eave anchor at (0, 0.055, 0) with a downward leader stub
+        // and 2 lateral draping curtain runners along -Z strictly in +Y > 0.
+        BranchNode root;
+        root.parent_index   = -1;
+        root.position       = {0.0f, wall_y_root, 0.0f};
+        root.axis           = {0.0f, 0.0f, -1.0f};
+        root.depth          = 0;
+        root.t_along_parent = 1.0f;
+        root.wind_tier      = 0;
+        skel.nodes.push_back(root);
+
+        const float step = desc.branching.growth_distance;
+        const float half_w = desc.envelope.width_m * 0.5f;
+        const float drop_base = std::max(crown_base_z, step);
+        const float runner_x[3] = { 0.0f, -half_w * 0.34f, +half_w * 0.34f };
+        const float runner_z[3] = { -drop_base, -drop_base * 0.85f, -drop_base * 0.90f };
+        const float runner_y[3] = { wall_y_root + 0.01f, wall_y_root + 0.015f, wall_y_root + 0.015f };
+
+        for (int r = 0; r < 3; ++r) {
+            const vec3 target = clamp_planar_pos({runner_x[r], runner_y[r], runner_z[r]});
+            const vec3 delta  = target - root.position;
+            const float dist  = length(delta);
+            const int segs    = std::max(1, static_cast<int>(std::ceil(dist / std::max(step, 0.02f))));
+            int parent = 0;
+            for (int s = 1; s <= segs; ++s) {
+                const float f = static_cast<float>(s) / static_cast<float>(segs);
+                BranchNode n;
+                n.parent_index   = parent;
+                n.position       = clamp_planar_pos(root.position + delta * f);
+                n.axis           = dist > 1e-5f ? (delta / dist) : vec3{0.0f, 0.0f, -1.0f};
+                n.depth          = (r == 0) ? 0 : 1;
+                n.t_along_parent = 1.0f;
+                n.wind_tier      = 0;
+                parent = static_cast<int>(skel.nodes.size());
+                skel.nodes.push_back(n);
+            }
+            tips.push_back(parent);
+        }
+    } else {
         BranchNode root;
         root.parent_index   = -1;
         root.position       = {0.0f, 0.0f, 0.0f};
@@ -147,10 +238,8 @@ TreeSkeleton grow_skeleton(const TreeDescriptor& desc, uint64_t seed_effective) 
             n.wind_tier      = 0;
             skel.nodes.push_back(n);
         }
+        tips.push_back(static_cast<int>(skel.nodes.size()) - 1); // topmost trunk node is the first active tip
     }
-
-    std::vector<int> tips;
-    tips.push_back(static_cast<int>(skel.nodes.size()) - 1); // topmost trunk node is the first active tip
 
     const float influence_radius    = 4.0f * desc.branching.growth_distance;
     const float influence_radius_sq = influence_radius * influence_radius;
@@ -246,7 +335,7 @@ TreeSkeleton grow_skeleton(const TreeDescriptor& desc, uint64_t seed_effective) 
                     const vec3 dir = normalized(nearest.pos - tip_pos);
                     BranchNode side;
                     side.parent_index   = tip_idx;
-                    side.position       = tip_pos + dir * growth_distance;
+                    side.position       = clamp_planar_pos(tip_pos + dir * growth_distance);
                     side.axis           = dir;
                     side.depth          = skel.nodes[static_cast<size_t>(tip_idx)].depth + 1;  // a side branch, as a split is
                     side.t_along_parent = 1.0f;
@@ -310,10 +399,11 @@ TreeSkeleton grow_skeleton(const TreeDescriptor& desc, uint64_t seed_effective) 
             // only split children increment. Central leader: depth-0 primary
             // stays 0 while child z < leader_ceiling; above it, primary gets 1.
             const int parent_depth = skel.nodes[tip_idx].depth;
-            const vec3 child_pos = tip_pos + grow_dir * growth_distance;
+            const vec3 child_pos = clamp_planar_pos(tip_pos + grow_dir * growth_distance);
 
+            const bool past_leader = is_hanging ? (child_pos.z <= -leader_ceiling) : (child_pos.z >= leader_ceiling);
             int child_depth;
-            if (parent_depth == 0 && child_pos.z >= leader_ceiling)
+            if (parent_depth == 0 && past_leader)
                 child_depth = 1; // leader terminated
             else
                 child_depth = parent_depth; // continuation — same depth
@@ -336,7 +426,7 @@ TreeSkeleton grow_skeleton(const TreeDescriptor& desc, uint64_t seed_effective) 
                 max_angle_deg > desc.branching.angular_spread_split_deg) {
                 const vec3 perturbed = perturb_direction(grow_dir,
                                           desc.branching.branch_angle_jitter_deg, rng);
-                const vec3 split_pos = tip_pos + perturbed * growth_distance;
+                const vec3 split_pos = clamp_planar_pos(tip_pos + perturbed * growth_distance);
                 const int  split_idx = static_cast<int>(skel.nodes.size());
                 BranchNode split;
                 split.parent_index   = tip_idx;

@@ -455,10 +455,14 @@ void emit_cluster_card(LeafMeshOutput& out, const LeafSite& site,
 
 LeafShapeMesh shape_mesh_for(LeafShape s) {
     switch (s) {
-        case LeafShape::OakLobed:      return oak_lobed();
-        case LeafShape::PineNeedle:    return pine_needle();
-        case LeafShape::BirchSerrated: return birch_serrated();
-        case LeafShape::MapleStar:     return maple_star();
+        case LeafShape::OakLobed:        return oak_lobed();
+        case LeafShape::PineNeedle:      return pine_needle();
+        case LeafShape::BirchSerrated:   return birch_serrated();
+        case LeafShape::MapleStar:       return maple_star();
+        case LeafShape::FernFrond:       return fern_frond();
+        case LeafShape::HydroBroadleaf:  return hydro_broadleaf();
+        case LeafShape::IvyBroadleaf:    return ivy_broadleaf();
+        case LeafShape::HangingVineLeaf: return hanging_vine_leaf();
     }
     return oak_lobed();
 }

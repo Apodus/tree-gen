@@ -33,6 +33,9 @@ struct BarkMeshOptions {
     float tree_height_m          = 10.0f; // P3 — wind-weight bake rooted_factor edge1 scale
     float root_flare_factor      = 1.0f; // C12 P4 — widen trunk base rings (1.0 = no flare)
     float junction_shoulder_factor = 0.0f; // C1 P1 — parent-approach swell at fork junctions (0 = disabled)
+    bool  juvenile_stems         = false; // Botanical stems: floor wind_weights.z >= 0.95 (no root-collar mud)
+    bool  clamp_y_positive       = false; // WallSheet / HangingCurtain: strict y >= 0.005 (0 wall back-face)
+    bool  clamp_z_nonpositive    = false; // HangingCurtain: strict z <= 0.0 (hangs below eave anchor)
     // Per-node merge mask (length skel.nodes.size(); 1 = merged into parent).
     // When non-empty, build_bark_mesh skips bark emission for merged branches.
     // Merged branches retain their skeleton node for leaf placement — the leaf

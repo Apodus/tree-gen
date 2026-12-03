@@ -217,4 +217,77 @@ LeafShapeMesh maple_star() {
     return m;
 }
 
+// ----- Fern frond: elongated pinnate lanceolate blade with deep serrated
+// pinna lobes tapering gracefully to a pointed frond tip. 64 fan tris.
+LeafShapeMesh fern_frond() {
+    auto width_fn = [](double t) -> double {
+        const double env = 0.54 * std::pow(std::sin(k_pi * std::pow(t, 0.78)), 0.70);
+        // 7 pairs of deeply incised pinnate leaflets along the rachis.
+        const double p = t * 7.0 * k_pi;
+        const double pinna = 0.48 + 0.52 * std::pow(std::abs(std::sin(p)), 0.55);
+        const double w = env * pinna;
+        return std::max(0.03, std::min(0.62, w));
+    };
+    return build_bilateral_leaf(/*half_steps=*/31, /*y_base=*/-0.96, /*y_apex=*/+1.00, width_fn);
+}
+
+// ----- Hydroponic broadleaf: plump ovate/spade edible leafy-green (basil /
+// Swiss chard / butterhead) with smooth gently cupped margins. 64 fan tris.
+LeafShapeMesh hydro_broadleaf() {
+    auto width_fn = [](double t) -> double {
+        const double rise = std::pow(std::sin(k_half_pi * std::min(1.0, t / 0.36)), 0.62);
+        const double fall = std::pow(std::cos(k_half_pi * std::max(0.0, (t - 0.36) / 0.64)), 0.72);
+        const double base_env = (t < 0.36) ? (0.86 * rise) : (0.86 * fall);
+        const double ripple = 1.0 + 0.035 * std::sin(t * 5.0 * k_two_pi);
+        return std::max(0.04, std::min(0.90, base_env * ripple));
+    };
+    return build_bilateral_leaf(/*half_steps=*/31, /*y_base=*/-0.90, /*y_apex=*/+0.98, width_fn);
+}
+
+// ----- English ivy broadleaf (Hedera helix): 3-to-5-lobed cordate palmate
+// silhouette with crisp pointed terminal + lateral lobes and cordate base.
+// Polar sampling around (0, 0) guarantees star-shaped positive-area fan. 72 tris.
+LeafShapeMesh ivy_broadleaf() {
+    LeafShapeMesh m;
+    constexpr int N = 72;
+    m.verts.reserve(N + 1);
+    m.tris.reserve(N * 3);
+
+    m.verts.push_back(vec2{0.0f, 0.0f});
+    for (int i = 0; i < N; ++i) {
+        const double theta = -k_half_pi + (k_two_pi * static_cast<double>(i)) / static_cast<double>(N);
+        double phi = std::abs(theta - k_half_pi);
+        if (phi > k_pi) phi = k_two_pi - phi;
+
+        // Compact cordate body with 5 classic English ivy lobes (strong terminal + 2 main lateral + 2 basal).
+        double r = 0.48;
+        r += 0.50 * gauss(phi, 0.00, 0.24);   // pointed central terminal lobe
+        r -= 0.14 * gauss(phi, 0.66, 0.11);   // upper sinus
+        r += 0.44 * gauss(phi, 1.18, 0.25);   // main lateral lobes (~68 deg)
+        r -= 0.08 * gauss(phi, 1.78, 0.12);   // lower sinus
+        r += 0.28 * gauss(phi, 2.22, 0.24);   // basal ear lobes (~127 deg)
+        r -= 0.24 * gauss(phi, k_pi, 0.36);   // cordate petiole notch
+
+        r = std::max(0.20, std::min(0.98, r));
+        m.verts.push_back(vec2{static_cast<float>(r * std::cos(theta)),
+                               static_cast<float>(r * std::sin(theta))});
+    }
+    fan_triangulate(m, N);
+    return m;
+}
+
+// ----- Hanging vine leaf: trailing cordate philodendron/pothos heart-shaped
+// leaf with rounded basal lobes and graceful acuminate drip-tip. 64 fan tris.
+LeafShapeMesh hanging_vine_leaf() {
+    auto width_fn = [](double t) -> double {
+        // Broad rounded heart-shaped upper-base peaking at t=0.28, sleek acuminate tip.
+        const double rise = std::pow(std::sin(k_half_pi * std::min(1.0, t / 0.28)), 0.52);
+        const double fall = std::pow(std::max(0.0, (1.0 - t) / 0.72), 1.25);
+        const double base_env = (t < 0.28) ? (0.82 * rise) : (0.82 * fall);
+        const double drip = (t > 0.72) ? (1.0 - 0.18 * (t - 0.72) / 0.28) : 1.0;
+        return std::max(0.03, std::min(0.86, base_env * drip));
+    };
+    return build_bilateral_leaf(/*half_steps=*/31, /*y_base=*/-0.84, /*y_apex=*/+1.00, width_fn);
+}
+
 }  // namespace treegen

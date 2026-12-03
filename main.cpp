@@ -59,11 +59,13 @@ std::optional<std::filesystem::path> tool_root() {
 // EnvelopeShape <-> string conversion lives in tree_descriptor.cpp; this is
 // the enumeration of the 5 values, deliberately sorted alphabetically for
 // stable script-parseable output.
-constexpr std::array<treegen::EnvelopeShape, 5> k_all_envelope_shapes = {
+constexpr std::array<treegen::EnvelopeShape, 7> k_all_envelope_shapes = {
     treegen::EnvelopeShape::Conical,
     treegen::EnvelopeShape::Fan,
     treegen::EnvelopeShape::Fastigiate,
+    treegen::EnvelopeShape::HangingCurtain,
     treegen::EnvelopeShape::OblateSpheroid,
+    treegen::EnvelopeShape::WallSheet,
     treegen::EnvelopeShape::Weeping,
 };
 

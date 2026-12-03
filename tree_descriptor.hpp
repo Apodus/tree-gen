@@ -26,6 +26,7 @@ inline constexpr float              k_default_shell_fraction           = 0.40f;
 inline constexpr std::array<int, 2> k_default_cluster_cell_grid        = {4, 3};
 inline constexpr float              k_default_crown_normal_blend       = 0.0f;
 inline constexpr float              k_default_leaf_translucency_scale  = 1.0f;
+inline constexpr float              k_default_envelope_depth_m         = 0.22f;
 
 enum class EnvelopeShape {
     OblateSpheroid,
@@ -33,6 +34,8 @@ enum class EnvelopeShape {
     Weeping,
     Fastigiate,
     Fan,
+    WallSheet,
+    HangingCurtain,
 };
 
 // C5 P1 — placeholder for per-site geometry emission (resolved in P2). The
@@ -50,11 +53,17 @@ enum class LeafGeometryType {
 };
 
 // C5 P1 — species shape (mesh template + UV atlas slot resolved in P2).
+// Indices 0..3 live in the Boreal 4x4 atlas; indices 4..7 live in the
+// 2nd Botanical 4x4 atlas (see is_botanical_shape in leaf_atlas.hpp).
 enum class LeafShape {
     OakLobed,
     PineNeedle,
     BirchSerrated,
     MapleStar,
+    FernFrond,
+    HydroBroadleaf,
+    IvyBroadleaf,
+    HangingVineLeaf,
 };
 
 struct TreeDescriptor {
@@ -69,6 +78,7 @@ struct TreeDescriptor {
         float         width_m          = 6.0f;
         float         height_ratio     = 1.0f;
         float         top_height_ratio = 1.0f;
+        float         depth_m          = k_default_envelope_depth_m; // WallSheet / HangingCurtain +Y extent
     } envelope;
 
     struct Branching {

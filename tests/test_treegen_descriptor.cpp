@@ -113,6 +113,7 @@ TEST_CASE("treegen_descriptor: envelope-shape string mapping round-trip",
     using ES = treegen::EnvelopeShape;
     constexpr ES k_all[] = {
         ES::OblateSpheroid, ES::Conical, ES::Weeping, ES::Fastigiate, ES::Fan,
+        ES::WallSheet, ES::HangingCurtain,
     };
     for (ES s : k_all) {
         const char* name = treegen::envelope_shape_to_string(s);

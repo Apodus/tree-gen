@@ -72,6 +72,36 @@ spheroid_params resolve_spheroid(const TreeDescriptor::Envelope& env, float H) {
     return sp;
 }
 
+// Planar wall-hugging sheet in +Y > 0: x in [-half_w, +half_w], y in [0.02, depth], z in [0, h].
+bool wall_sheet_contains(vec3 p, float half_w, float depth_m, float h) {
+    if (half_w <= 0.0f || depth_m <= 0.02f || h <= 0.0f) return false;
+    return p.x >= -half_w && p.x <= half_w
+        && p.y >= 0.02f   && p.y <= depth_m
+        && p.z >= 0.0f    && p.z <= h;
+}
+
+Aabb wall_sheet_aabb(float half_w, float depth_m, float h) {
+    Aabb out;
+    out.min = vec3{-half_w, 0.02f, 0.0f};
+    out.max = vec3{ half_w, depth_m, h};
+    return out;
+}
+
+// Downward-draping eave curtain in +Y > 0, -Z <= 0: x in [-half_w, +half_w], y in [0.02, depth], z in [-h, 0].
+bool hanging_curtain_contains(vec3 p, float half_w, float depth_m, float h) {
+    if (half_w <= 0.0f || depth_m <= 0.02f || h <= 0.0f) return false;
+    return p.x >= -half_w && p.x <= half_w
+        && p.y >= 0.02f   && p.y <= depth_m
+        && p.z >= -h      && p.z <= 0.0f;
+}
+
+Aabb hanging_curtain_aabb(float half_w, float depth_m, float h) {
+    Aabb out;
+    out.min = vec3{-half_w, 0.02f, -h};
+    out.max = vec3{ half_w, depth_m, 0.0f};
+    return out;
+}
+
 } // anonymous namespace
 
 bool envelope_contains(EnvelopeShape shape,
@@ -100,6 +130,14 @@ bool envelope_contains(EnvelopeShape shape,
             const float top = tree_height_m * env.height_ratio;
             return cylinder_contains(candidate, env.width_m * 0.5f, top);
         }
+        case EnvelopeShape::WallSheet: {
+            const float top = tree_height_m * env.height_ratio;
+            return wall_sheet_contains(candidate, env.width_m * 0.5f, env.depth_m, top);
+        }
+        case EnvelopeShape::HangingCurtain: {
+            const float drop = tree_height_m * env.height_ratio;
+            return hanging_curtain_contains(candidate, env.width_m * 0.5f, env.depth_m, drop);
+        }
     }
     throw std::runtime_error("envelope_contains: unreachable enum");
 }
@@ -121,6 +159,14 @@ Aabb envelope_aabb(EnvelopeShape shape,
         case EnvelopeShape::Fastigiate: {
             const float top = tree_height_m * env.height_ratio;
             return cylinder_aabb(env.width_m * 0.5f, top);
+        }
+        case EnvelopeShape::WallSheet: {
+            const float top = tree_height_m * env.height_ratio;
+            return wall_sheet_aabb(env.width_m * 0.5f, env.depth_m, top);
+        }
+        case EnvelopeShape::HangingCurtain: {
+            const float drop = tree_height_m * env.height_ratio;
+            return hanging_curtain_aabb(env.width_m * 0.5f, env.depth_m, drop);
         }
     }
     throw std::runtime_error("envelope_aabb: unreachable enum");

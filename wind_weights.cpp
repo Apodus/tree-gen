@@ -40,9 +40,14 @@ std::vector<uint8_t> bake_wind_weights(const TreeSkeleton& skel,
     // max_depth — clamp ≥4 so degenerate trees (single depth) don't divide-by-0
     // or saturate depth_norm to 1 everywhere.
     int max_depth = 0;
+    float min_node_z = 0.0f;
+    float max_node_z = 0.0f;
     for (const auto& n : skel.nodes) {
         if (n.depth > max_depth) max_depth = n.depth;
+        if (n.position.z < min_node_z) min_node_z = n.position.z;
+        if (n.position.z > max_node_z) max_node_z = n.position.z;
     }
+    const bool is_hanging = (min_node_z < -0.1f && max_node_z <= 0.05f);
     if (max_depth < 4) max_depth = 4;
     const float inv_max_depth = 1.0f / static_cast<float>(max_depth);
     const float inv_tree_h    = 1.0f / tree_height_m;
@@ -58,7 +63,8 @@ std::vector<uint8_t> bake_wind_weights(const TreeSkeleton& skel,
         const float depth_norm = clamp01(static_cast<float>(depth) * inv_max_depth);
 
         const float world_z = per_vertex_world_z[i];
-        const float rooted_factor = smoothstep(0.0f, 0.1f, world_z * inv_tree_h);
+        const float signed_z = is_hanging ? -world_z : world_z;
+        const float rooted_factor = smoothstep(0.0f, 0.1f, signed_z * inv_tree_h);
 
         const float one_minus_d = 1.0f - depth_norm;
         const float trunk_w  = one_minus_d * one_minus_d * rooted_factor;

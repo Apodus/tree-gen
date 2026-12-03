@@ -38,5 +38,9 @@ LeafShapeMesh oak_lobed();
 LeafShapeMesh pine_needle();
 LeafShapeMesh birch_serrated();
 LeafShapeMesh maple_star();
+LeafShapeMesh fern_frond();
+LeafShapeMesh hydro_broadleaf();
+LeafShapeMesh ivy_broadleaf();
+LeafShapeMesh hanging_vine_leaf();
 
 }  // namespace treegen

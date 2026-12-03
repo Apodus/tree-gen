@@ -210,6 +210,23 @@ GrownTree grow_tree(const Scenario& s, uint64_t cli_seed) {
     {
         auto opts = leaf_placement::options_from_descriptor(s.tree.leaves);
         skel.leaf_sites = leaf_placement::generate_leaf_sites(skel, opts, seed_effective);
+        const bool is_wall    = (s.tree.envelope.shape == EnvelopeShape::WallSheet);
+        const bool is_hanging = (s.tree.envelope.shape == EnvelopeShape::HangingCurtain);
+        if (is_wall || is_hanging) {
+            const float y_min = std::min(0.045f, s.tree.envelope.depth_m * 0.45f);
+            const float y_max = std::max(y_min + 0.01f, s.tree.envelope.depth_m);
+            for (auto& ls : skel.leaf_sites) {
+                ls.position.y = std::clamp(ls.position.y, y_min, y_max);
+                if (is_hanging) {
+                    ls.position.z = std::min(ls.position.z, -0.02f);
+                } else {
+                    ls.position.z = std::max(ls.position.z, 0.02f);
+                }
+                // Face wall-hugging & hanging vine sprigs predominantly outward (+Y) into sunlight.
+                vec3 out_n{ ls.normal.x * 0.35f, std::abs(ls.normal.y) * 0.35f + 0.85f, ls.normal.z * 0.35f };
+                ls.normal = normalized(out_n);
+            }
+        }
     }
     return g;
 }
@@ -227,10 +244,17 @@ TreeLevels emit_levels(const Scenario& s, GrownTree grown) {
     // non-empty leaf_sites), also allocate per-LOD leaf budget and emit them as
     // primitive[1] in each LOD's MeshData. Bark-only fallback for scenarios
     // with no leaves keeps the 5-arg overload.
+    const bool is_wall    = (s.tree.envelope.shape == EnvelopeShape::WallSheet);
+    const bool is_hanging = (s.tree.envelope.shape == EnvelopeShape::HangingCurtain);
+    const bool is_planar  = is_wall || is_hanging;
+
     BarkMeshOptions bopts;
     bopts.tree_height_m            = s.tree.height_m;
     bopts.root_flare_factor        = s.tree.root_flare_factor;         // C12 P4
     bopts.junction_shoulder_factor = s.tree.junction_shoulder_factor;  // C1 P1
+    bopts.juvenile_stems           = is_botanical_shape(s.tree.leaves.shape);
+    bopts.clamp_y_positive         = is_planar;
+    bopts.clamp_z_nonpositive      = is_hanging;
     // Per-tree seam rotation: deterministic from seed_effective.
     pcg32 rng;
     rng.seed(seed_effective, 0x5EA00FF5E7u /* "seam offset" stream */);
@@ -250,6 +274,33 @@ TreeLevels emit_levels(const Scenario& s, GrownTree grown) {
 
         g.lods = emit_all_lods(skel, skel.leaf_sites, bopts, budget, leaf_budget, leaf_geom_opts,
                                s.tree.height_m, seed_effective);
+
+        // Enforce strict zero wall back-face penetration (y > 0) for WallSheet/HangingCurtain
+        // and strict below-eave bounds (z <= 0) for HangingCurtain by shifting each 4-vert
+        // leaf card rigidly (preserving card planarity, area, and tangent-frame orientation).
+        if (is_planar) {
+            for (auto& lod : g.lods) {
+                if (!lod.has_leaves) continue;
+                const size_t vcount = lod.leaf_positions.size() / 3;
+                const size_t step = (vcount % 4 == 0) ? 4 : 1;
+                for (size_t base = 0; base < vcount; base += step) {
+                    float min_y = 1e30f;
+                    float max_z = -1e30f;
+                    for (size_t k = 0; k < step; ++k) {
+                        min_y = std::min(min_y, lod.leaf_positions[(base + k) * 3 + 1]);
+                        max_z = std::max(max_z, lod.leaf_positions[(base + k) * 3 + 2]);
+                    }
+                    const float dy = (min_y < 0.015f) ? (0.015f - min_y) : 0.0f;
+                    const float dz = (is_hanging && max_z > 0.0f) ? (-max_z) : 0.0f;
+                    if (dy != 0.0f || dz != 0.0f) {
+                        for (size_t k = 0; k < step; ++k) {
+                            lod.leaf_positions[(base + k) * 3 + 1] += dy;
+                            lod.leaf_positions[(base + k) * 3 + 2] += dz;
+                        }
+                    }
+                }
+            }
+        }
     } else {
         g.lods = emit_all_lods(skel, bopts, budget, s.tree.height_m, seed_effective);
     }
@@ -332,7 +383,23 @@ GeneratedTree generate_tree(const Scenario& s, uint64_t cli_seed) {
             }
         }
 
-        const crown::CrownVolume vol = crown::CrownVolume::build_shipped(l0_probe, union_min, union_max);
+        const float longest_ext = std::max({
+            union_max.x - union_min.x,
+            union_max.y - union_min.y,
+            union_max.z - union_min.z,
+        });
+        float target_cell_m = crown::k_default_target_cell_m;
+        if (is_botanical_shape(s.tree.leaves.shape)) {
+            if (longest_ext < 3.2f) {
+                target_cell_m = std::clamp(longest_ext / 16.0f, 0.05f, 0.20f);
+            }
+            if (s.tree.envelope.shape == EnvelopeShape::WallSheet ||
+                s.tree.envelope.shape == EnvelopeShape::HangingCurtain) {
+                target_cell_m = std::min(target_cell_m, 0.12f);
+            }
+        }
+        const crown::CrownVolume vol = crown::CrownVolume::build_shipped(
+            l0_probe, union_min, union_max, target_cell_m);
         const float clumping = (s.tree.leaves.geometry_type == LeafGeometryType::BranchStrip)
                              ? crown::k_strip_crown_clumping
                              : crown::k_default_crown_clumping;

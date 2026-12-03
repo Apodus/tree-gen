@@ -66,11 +66,12 @@ void solve_radii(TreeSkeleton& skel, const TreeDescriptor& desc) {
     // Step 5: trunk taper — linear interpolation on pre-seeded trunk chain
     // (depth==0 nodes from z=0 to z=crown_base_z).
     if (crown_base_z > 0.0f) {
+        const bool hanging = (desc.envelope.shape == EnvelopeShape::HangingCurtain);
         for (size_t i = 0; i < n; ++i) {
             auto& node = skel.nodes[i];
             if (node.depth != 0) continue;
-            const float z = node.position.z;
-            if (z > crown_base_z) continue;
+            const float z = hanging ? -node.position.z : node.position.z;
+            if (z < 0.0f || z > crown_base_z) continue;
             const float t = z / crown_base_z;
             node.radius = trunk_base * (1.0f + (trunk_taper - 1.0f) * t);
         }

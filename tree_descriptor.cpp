@@ -21,12 +21,14 @@ struct shape_entry {
     const char*   name;
 };
 
-constexpr std::array<shape_entry, 5> k_shapes = {{
+constexpr std::array<shape_entry, 7> k_shapes = {{
     { EnvelopeShape::OblateSpheroid, "oblate_spheroid" },
     { EnvelopeShape::Conical,        "conical"         },
     { EnvelopeShape::Weeping,        "weeping"         },
     { EnvelopeShape::Fastigiate,     "fastigiate"      },
     { EnvelopeShape::Fan,            "fan"             },
+    { EnvelopeShape::WallSheet,      "wall_sheet"      },
+    { EnvelopeShape::HangingCurtain, "hanging_curtain" },
 }};
 
 struct leaf_geometry_entry { LeafGeometryType g; const char* name; };
@@ -40,11 +42,15 @@ constexpr std::array<leaf_geometry_entry, 6> k_leaf_geometries = {{
 }};
 
 struct leaf_shape_entry { LeafShape s; const char* name; };
-constexpr std::array<leaf_shape_entry, 4> k_leaf_shapes = {{
-    { LeafShape::OakLobed,       "oak_lobed"       },
-    { LeafShape::PineNeedle,     "pine_needle"     },
-    { LeafShape::BirchSerrated,  "birch_serrated"  },
-    { LeafShape::MapleStar,      "maple_star"      },
+constexpr std::array<leaf_shape_entry, 8> k_leaf_shapes = {{
+    { LeafShape::OakLobed,        "oak_lobed"         },
+    { LeafShape::PineNeedle,      "pine_needle"       },
+    { LeafShape::BirchSerrated,   "birch_serrated"    },
+    { LeafShape::MapleStar,       "maple_star"        },
+    { LeafShape::FernFrond,       "fern_frond"        },
+    { LeafShape::HydroBroadleaf,  "hydro_broadleaf"   },
+    { LeafShape::IvyBroadleaf,    "ivy_broadleaf"     },
+    { LeafShape::HangingVineLeaf, "hanging_vine_leaf" },
 }};
 
 // %.9g produces 1-9 significant digits, enough to round-trip float through
@@ -130,6 +136,8 @@ const char* envelope_shape_to_string(EnvelopeShape s) {
         case EnvelopeShape::Weeping:        return "weeping";
         case EnvelopeShape::Fastigiate:     return "fastigiate";
         case EnvelopeShape::Fan:            return "fan";
+        case EnvelopeShape::WallSheet:      return "wall_sheet";
+        case EnvelopeShape::HangingCurtain: return "hanging_curtain";
     }
     // Unreachable: enum is closed; switch is exhaustive. Throw to satisfy
     // non-void return path under MSVC without a default branch that would
@@ -159,10 +167,14 @@ LeafShape parse_leaf_shape(std::string_view s) {
 }
 const char* leaf_shape_to_string(LeafShape s) {
     switch (s) {
-        case LeafShape::OakLobed:      return "oak_lobed";
-        case LeafShape::PineNeedle:    return "pine_needle";
-        case LeafShape::BirchSerrated: return "birch_serrated";
-        case LeafShape::MapleStar:     return "maple_star";
+        case LeafShape::OakLobed:        return "oak_lobed";
+        case LeafShape::PineNeedle:      return "pine_needle";
+        case LeafShape::BirchSerrated:   return "birch_serrated";
+        case LeafShape::MapleStar:       return "maple_star";
+        case LeafShape::FernFrond:       return "fern_frond";
+        case LeafShape::HydroBroadleaf:  return "hydro_broadleaf";
+        case LeafShape::IvyBroadleaf:    return "ivy_broadleaf";
+        case LeafShape::HangingVineLeaf: return "hanging_vine_leaf";
     }
     throw std::runtime_error("tree_descriptor: leaf_shape_to_string out-of-range enum");
 }
@@ -187,6 +199,7 @@ TreeDescriptor parse_tree_descriptor(const json::value& obj) {
         if (auto v = json::get_number(*env, "width_m"))          td.envelope.width_m = static_cast<float>(*v);
         if (auto v = json::get_number(*env, "height_ratio"))     td.envelope.height_ratio = static_cast<float>(*v);
         if (auto v = json::get_number(*env, "top_height_ratio")) td.envelope.top_height_ratio = static_cast<float>(*v);
+        if (auto v = json::get_number(*env, "depth_m"))          td.envelope.depth_m = static_cast<float>(*v);
     }
 
     if (const auto* br = json::get_object(obj, "branching")) {
@@ -291,7 +304,13 @@ std::string serialize_tree_descriptor(const TreeDescriptor& td) {
     indent(out, 2); out += "\"shape\": \""; out += envelope_shape_to_string(td.envelope.shape); out += "\",\n";
     indent(out, 2); out += "\"width_m\": "; emit_float(out, td.envelope.width_m); out += ",\n";
     indent(out, 2); out += "\"height_ratio\": "; emit_float(out, td.envelope.height_ratio); out += ",\n";
-    indent(out, 2); out += "\"top_height_ratio\": "; emit_float(out, td.envelope.top_height_ratio); out += "\n";
+    indent(out, 2); out += "\"top_height_ratio\": "; emit_float(out, td.envelope.top_height_ratio);
+    if (td.envelope.depth_m != k_default_envelope_depth_m ||
+        td.envelope.shape == EnvelopeShape::WallSheet ||
+        td.envelope.shape == EnvelopeShape::HangingCurtain) {
+        out += ",\n"; indent(out, 2); out += "\"depth_m\": "; emit_float(out, td.envelope.depth_m);
+    }
+    out += "\n";
     indent(out, 1); out += "},\n";
 
     indent(out, 1); out += "\"branching\": {\n";

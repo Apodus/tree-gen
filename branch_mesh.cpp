@@ -320,12 +320,27 @@ BarkMeshOutput build_bark_mesh(const TreeSkeleton& skel, const BarkMeshOptions& 
     // existing positions AND appends new vertices (alongside per_vertex_node_index,
     // tangents, and bone_blend), so vcount here is the final count.
     const size_t vcount = mesh.positions.size() / 3;
+    if (opts.clamp_y_positive || opts.clamp_z_nonpositive) {
+        for (size_t i = 0; i < vcount; ++i) {
+            if (opts.clamp_y_positive && mesh.positions[i * 3 + 1] < 0.005f)
+                mesh.positions[i * 3 + 1] = 0.005f;
+            if (opts.clamp_z_nonpositive && mesh.positions[i * 3 + 2] > 0.0f)
+                mesh.positions[i * 3 + 2] = 0.0f;
+        }
+    }
     std::vector<float> z_per_vert;
     z_per_vert.reserve(vcount);
     for (size_t i = 0; i < vcount; ++i) {
         z_per_vert.push_back(mesh.positions[i * 3 + 2]);
     }
     out.wind_weights_packed = bake_wind_weights(skel, vert_node_idx, z_per_vert, opts.tree_height_m);
+    if (opts.juvenile_stems) {
+        for (size_t i = 0; i < vcount; ++i) {
+            // [P0-3] wind_weights.z >= 0.95 (245/255 = 0.961) suppresses woody root-collar mud smear.
+            if (out.wind_weights_packed[i * 4 + 2] < 245u)
+                out.wind_weights_packed[i * 4 + 2] = 245u;
+        }
+    }
 
     assert(out.triangle_class.size() == out.indices_u32.size() / 3);
     return out;

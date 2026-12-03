@@ -24,21 +24,41 @@ namespace treegen {
     static_assert(K_LEAF_CELL_PX * K_LEAF_ATLAS_DIM == K_LEAF_ATLAS_PX,
                   "cell grid covers the whole atlas");
 
+    constexpr bool is_botanical_shape(LeafShape s) {
+        switch (s) {
+            case LeafShape::FernFrond:
+            case LeafShape::HydroBroadleaf:
+            case LeafShape::IvyBroadleaf:
+            case LeafShape::HangingVineLeaf:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     constexpr int leaf_atlas_cell_row(LeafShape s) {
         switch (s) {
-            case LeafShape::OakLobed:      return 0;
-            case LeafShape::PineNeedle:    return 0;
-            case LeafShape::BirchSerrated: return 0;
-            case LeafShape::MapleStar:     return 0;
+            case LeafShape::OakLobed:        return 0;
+            case LeafShape::PineNeedle:      return 0;
+            case LeafShape::BirchSerrated:   return 0;
+            case LeafShape::MapleStar:       return 0;
+            case LeafShape::FernFrond:       return 0;
+            case LeafShape::HydroBroadleaf:  return 0;
+            case LeafShape::IvyBroadleaf:    return 0;
+            case LeafShape::HangingVineLeaf: return 0;
         }
         return 0;
     }
     constexpr int leaf_atlas_cell_col(LeafShape s) {
         switch (s) {
-            case LeafShape::OakLobed:      return 0;
-            case LeafShape::PineNeedle:    return 1;
-            case LeafShape::BirchSerrated: return 2;
-            case LeafShape::MapleStar:     return 3;
+            case LeafShape::OakLobed:        return 0;
+            case LeafShape::PineNeedle:      return 1;
+            case LeafShape::BirchSerrated:   return 2;
+            case LeafShape::MapleStar:       return 3;
+            case LeafShape::FernFrond:       return 0;
+            case LeafShape::HydroBroadleaf:  return 1;
+            case LeafShape::IvyBroadleaf:    return 2;
+            case LeafShape::HangingVineLeaf: return 3;
         }
         return 0;
     }

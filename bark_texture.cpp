@@ -609,14 +609,99 @@ namespace treegen {
             }
         }
 
+        // ---- Botanical Herbaceous Stem (FernFrond / HydroBroadleaf) ----
+        // Smooth succulent botanical green petiole stem with fine longitudinal vascular
+        // striations and clean matte-satin surface (no gnarled brown wood furrows).
+        void synthesize_herbaceous_stem(BarkField& f, uint64_t seed) {
+            f.depth_m     = 0.005f;
+            f.cavity_gain = 1.4f;
+            f.depth_ao_w  = 0.14f;
+
+            const uint64_t s_st = mix64(seed ^ 0x4E1B01ULL);
+            const uint64_t s_gr = mix64(seed ^ 0x4E1B02ULL);
+            const uint64_t s_mt = mix64(seed ^ 0x4E1B03ULL);
+
+            constexpr LinearRgb c_groove = {0.090f, 0.215f, 0.036f};
+            constexpr LinearRgb c_stem   = {0.145f, 0.325f, 0.052f};
+            constexpr LinearRgb c_rib    = {0.195f, 0.390f, 0.068f};
+
+            for (int y = 0; y < k_h; ++y) {
+                const float v = static_cast<float>(y) / static_cast<float>(k_h);
+                for (int x = 0; x < k_w; ++x) {
+                    const float u = static_cast<float>(x) / static_cast<float>(k_w);
+                    const float stria  = periodic_fbm(u, v, 32, 4, 3, 0.50f, s_st);
+                    const float grain  = periodic_fbm(u, v, 64, 16, 2, 0.50f, s_gr);
+                    const float mottle = periodic_fbm(u, v, 6, 4, 2, 0.50f, s_mt);
+                    const float h = clamp01(0.45f + 0.35f * stria + 0.12f * grain + 0.08f * mottle);
+
+                    LinearRgb col = (h < 0.55f)
+                        ? lerp_rgb(c_groove, c_stem, h / 0.55f)
+                        : lerp_rgb(c_stem, c_rib, (h - 0.55f) / 0.45f);
+                    const float tone = 0.94f + 0.14f * mottle;
+                    const size_t idx = static_cast<size_t>(y) * k_w + static_cast<size_t>(x);
+                    f.height[idx]       = h;
+                    f.r_lin[idx]        = clamp01(col.r * tone);
+                    f.g_lin[idx]        = clamp01(col.g * tone);
+                    f.b_lin[idx]        = clamp01(col.b * tone);
+                    f.rough[idx]        = clampf(0.66f - 0.14f * h, 0.50f, 0.72f);
+                    f.extra_cavity[idx] = (1.0f - stria) * 0.12f;
+                }
+            }
+        }
+
+        // ---- Botanical Climbing/Trailing Vine Tendril Bark (IvyBroadleaf / HangingVineLeaf) ----
+        // Fibrous olive-brown climbing vine stem with subtle vertical fibers and node rings.
+        void synthesize_vine_stem(BarkField& f, uint64_t seed) {
+            f.depth_m     = 0.012f;
+            f.cavity_gain = 2.4f;
+            f.depth_ao_w  = 0.24f;
+
+            const uint64_t s_wu = mix64(seed ^ 0x514E01ULL);
+            const uint64_t s_r1 = mix64(seed ^ 0x514E02ULL);
+            const uint64_t s_gr = mix64(seed ^ 0x514E03ULL);
+            const uint64_t s_nd = mix64(seed ^ 0x514E04ULL);
+
+            constexpr LinearRgb c_crev  = {0.075f, 0.082f, 0.036f};
+            constexpr LinearRgb c_fiber = {0.148f, 0.165f, 0.068f};
+            constexpr LinearRgb c_outer = {0.215f, 0.210f, 0.095f};
+
+            for (int y = 0; y < k_h; ++y) {
+                const float v = static_cast<float>(y) / static_cast<float>(k_h);
+                for (int x = 0; x < k_w; ++x) {
+                    const float u = static_cast<float>(x) / static_cast<float>(k_w);
+                    const float wu = (periodic_fbm(u, v, 4, 2, 2, 0.5f, s_wu) - 0.5f) * 0.035f;
+                    const float fib = periodic_ridged(u + wu, v, 24, 4, 3, 0.48f, s_r1);
+                    const float gr  = periodic_fbm(u, v, 48, 12, 2, 0.5f, s_gr);
+                    const float nod = periodic_fbm(u, v, 4, 12, 2, 0.5f, s_nd);
+                    const float h   = clamp01(0.55f * fib + 0.25f * gr + 0.20f * nod);
+
+                    LinearRgb col = (h < 0.45f)
+                        ? lerp_rgb(c_crev, c_fiber, h / 0.45f)
+                        : lerp_rgb(c_fiber, c_outer, (h - 0.45f) / 0.55f);
+                    const float tone = 0.92f + 0.16f * gr;
+                    const size_t idx = static_cast<size_t>(y) * k_w + static_cast<size_t>(x);
+                    f.height[idx]       = h;
+                    f.r_lin[idx]        = clamp01(col.r * tone);
+                    f.g_lin[idx]        = clamp01(col.g * tone);
+                    f.b_lin[idx]        = clamp01(col.b * tone);
+                    f.rough[idx]        = clampf(0.84f - 0.18f * h, 0.64f, 0.88f);
+                    f.extra_cavity[idx] = (1.0f - smoothstep(0.06f, 0.32f, fib)) * 0.30f;
+                }
+            }
+        }
+
         BarkField build_bark_field(LeafShape species, uint64_t seed) {
             BarkField f;
             const uint64_t sp_seed = mix64(seed ^ species_fnv_name(species));
             switch (species) {
-                case LeafShape::OakLobed:      synthesize_oak  (f, sp_seed); break;
-                case LeafShape::PineNeedle:    synthesize_pine (f, sp_seed); break;
-                case LeafShape::BirchSerrated: synthesize_birch(f, sp_seed); break;
-                case LeafShape::MapleStar:     synthesize_maple(f, sp_seed); break;
+                case LeafShape::OakLobed:        synthesize_oak            (f, sp_seed); break;
+                case LeafShape::PineNeedle:      synthesize_pine           (f, sp_seed); break;
+                case LeafShape::BirchSerrated:   synthesize_birch          (f, sp_seed); break;
+                case LeafShape::MapleStar:       synthesize_maple          (f, sp_seed); break;
+                case LeafShape::FernFrond:
+                case LeafShape::HydroBroadleaf:  synthesize_herbaceous_stem(f, sp_seed); break;
+                case LeafShape::IvyBroadleaf:
+                case LeafShape::HangingVineLeaf: synthesize_vine_stem      (f, sp_seed); break;
             }
             return f;
         }

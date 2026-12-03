@@ -53,6 +53,47 @@ std::vector<VeinSegment> veins_for_species(LeafShape s, const LeafShapeMesh& /*m
             out.push_back(VeinSegment{vec2{0.0f, +0.25f}, vec2{-0.24f, +0.52f}});
             break;
         }
+        case LeafShape::FernFrond: {
+            out.push_back(VeinSegment{vec2{0.0f, -0.94f}, vec2{0.0f, +0.96f}});
+            const float roots[6] = { -0.68f, -0.40f, -0.12f, +0.16f, +0.44f, +0.68f };
+            const float tip_x[6] = {  0.28f,  0.46f,  0.50f,  0.44f,  0.32f,  0.18f };
+            for (int k = 0; k < 6; ++k) {
+                out.push_back(VeinSegment{vec2{0.0f, roots[k]}, vec2{+tip_x[k], roots[k] + 0.14f}});
+                out.push_back(VeinSegment{vec2{0.0f, roots[k]}, vec2{-tip_x[k], roots[k] + 0.14f}});
+            }
+            break;
+        }
+        case LeafShape::HydroBroadleaf: {
+            out.push_back(VeinSegment{vec2{0.0f, -0.86f}, vec2{0.0f, +0.90f}});
+            const float roots[4] = { -0.50f, -0.18f, +0.14f, +0.44f };
+            const float tip_x[4] = {  0.52f,  0.66f,  0.54f,  0.34f };
+            const float tip_y[4] = { -0.22f, +0.12f, +0.44f, +0.68f };
+            for (int k = 0; k < 4; ++k) {
+                out.push_back(VeinSegment{vec2{0.0f, roots[k]}, vec2{+tip_x[k], tip_y[k]}});
+                out.push_back(VeinSegment{vec2{0.0f, roots[k]}, vec2{-tip_x[k], tip_y[k]}});
+            }
+            break;
+        }
+        case LeafShape::IvyBroadleaf: {
+            const vec2 base{0.0f, -0.20f};
+            out.push_back(VeinSegment{base, vec2{ 0.00f, +0.92f}});
+            out.push_back(VeinSegment{base, vec2{+0.68f, +0.26f}});
+            out.push_back(VeinSegment{base, vec2{-0.68f, +0.26f}});
+            out.push_back(VeinSegment{base, vec2{+0.46f, -0.34f}});
+            out.push_back(VeinSegment{base, vec2{-0.46f, -0.34f}});
+            break;
+        }
+        case LeafShape::HangingVineLeaf: {
+            out.push_back(VeinSegment{vec2{0.0f, -0.80f}, vec2{0.0f, +0.92f}});
+            const float roots[4] = { -0.48f, -0.18f, +0.12f, +0.42f };
+            const float tip_x[4] = {  0.56f,  0.58f,  0.42f,  0.24f };
+            const float tip_y[4] = { -0.20f, +0.10f, +0.38f, +0.66f };
+            for (int k = 0; k < 4; ++k) {
+                out.push_back(VeinSegment{vec2{0.0f, roots[k]}, vec2{+tip_x[k], tip_y[k]}});
+                out.push_back(VeinSegment{vec2{0.0f, roots[k]}, vec2{-tip_x[k], tip_y[k]}});
+            }
+            break;
+        }
     }
     return out;
 }
